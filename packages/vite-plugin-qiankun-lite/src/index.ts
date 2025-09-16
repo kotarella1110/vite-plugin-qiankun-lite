@@ -233,10 +233,22 @@ function moduleScriptToGeneralScript(
 ) {
   const scriptSrc = script$.attr("src");
   if (!scriptSrc) return;
+
+  // If scriptSrc is already a full URL (not just a path), don't add a prefix; otherwise add the prefix.
+  let prefix = `""`;
+  try{
+    const url = new URL(scriptSrc.replace(/^\/\//, "http://"));
+    if (!url.protocol || !url.host) {
+      throw new Error("");
+    }
+  } catch (error) {
+    prefix = publicPath;
+  }
+
   script$
     .removeAttr("src")
     .removeAttr("type")
-    .html(`import(${publicPath} + "${scriptSrc}")`);
+    .html(`import(${prefix} + "${scriptSrc}")`);
   return script$;
 }
 
