@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.3.2
+
+### Patch Changes
+
+- [#43](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/43) [`67d0783`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/67d0783f5d3f783701218a75fccbf6148f499281) Thanks [@kotarella1110](https://github.com/kotarella1110)! - fix: Do not replace the imported name of a renamed import specifier (e.g. `import { getComputedStyle as getComputedStyle$1 } from "..."`) when `sandbox` is enabled
+
 ## 1.3.1
 
 ### Patch Changes
