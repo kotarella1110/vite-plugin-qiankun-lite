@@ -331,7 +331,8 @@ function reactRefreshModuleScriptToGeneralScript(
 }
 
 function isViteClient(filepath: string) {
-  return filepath.endsWith("/vite/dist/client/client.mjs");
+  // Vite+ ships the Vite client under dist/vite/client instead.
+  return /\/dist\/(vite\/)?client\/client\.mjs$/.test(filepath);
 }
 
 // qiankun records only the styles added through the patched appendChild /
