@@ -1,5 +1,25 @@
 # vite-plugin-qiankun-lite
 
+## 2.0.0
+
+### Major Changes
+
+- [#57](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/57) [`91f19fa`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/91f19fad26c630c4e04e759a0890e6d468e63353) Thanks [@kotarella1110](https://github.com/kotarella1110)! - feat!: Require Vite 8 and Node.js 20.19+ or 22.12+, and publish the plugin as an ES module only. Vite 4 to 7 are no longer supported; stay on v1 for them. CommonJS configs can still load the plugin with `require()`, which these Node.js versions support for ES modules.
+
+- [#59](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/59) [`5ad2d8b`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/5ad2d8b906140393a7101193d6cafb104e2ddd65) Thanks [@kotarella1110](https://github.com/kotarella1110)! - feat!: Rebuild the `sandbox` option so that sub apps run in qiankun's JS sandbox, and make it stable. Instead of rewriting references to a list of browser globals with Babel, the plugin now loads the sub app's modules with a small runtime that evaluates them inside `with (proxy)`, as qiankun does for classic scripts. Every global is now isolated, including those written through `globalThis` or `self`, by dependencies or by lazily loaded chunks, HMR keeps working in dev, and Babel is no longer a dependency.
+  
+  Breaking changes with `sandbox: true`:
+  
+  - Builds turn `build.modulePreload` off, whatever the Vite config sets.
+  - The main app's Content Security Policy must allow `'unsafe-eval'`.
+  - The dev server answers `/@qiankun-lite/sandbox-runner`.
+
+### Patch Changes
+
+- [#60](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/60) [`720ca3f`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/720ca3fc673fdfbf9a464838193c379cfbf82eb9) Thanks [@kotarella1110](https://github.com/kotarella1110)! - Rewrite only the script elements of the sub app's HTML, and keep the rest of it as it is. The plugin now depends on parse5 instead of cheerio, which brought in seven packages.
+
+- [#61](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/61) [`d8c32a5`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/d8c32a500414e2626a5d313d05241d1566ef0384) Thanks [@kotarella1110](https://github.com/kotarella1110)! - fix: Keep the rewritten entry scripts as module scripts, so that qiankun skips them in browsers without module support, and take the lifecycles from `@vitejs/plugin-legacy`'s legacy entry in those browsers. Reject the lifecycles when the entry cannot be loaded instead of leaving qiankun waiting forever, and leave classic scripts in the head, such as ones from a CDN, as they are.
+
 ## 1.5.2
 
 ### Patch Changes
