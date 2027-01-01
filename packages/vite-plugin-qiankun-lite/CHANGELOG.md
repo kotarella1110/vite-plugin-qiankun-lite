@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.5.0
+
+### Minor Changes
+
+- [#47](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/47) [`1b59b26`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/1b59b262b3b593c79427d2370f27658b60bd97ea) Thanks [@kotarella1110](https://github.com/kotarella1110)! - feat: Support Vite 8, and fix the dev error "@vitejs/plugin-react can't detect preamble" thrown when a React app's components load before the React Refresh preamble
+
 ## 1.4.0
 
 ### Minor Changes
