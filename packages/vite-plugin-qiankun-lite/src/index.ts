@@ -81,7 +81,11 @@ export default function viteQiankun(opts: Options): PluginOption {
       async transform(code, id) {
         const [filepath] = id.split("?");
         const jsExts = [/\.[jt]sx?$/, /\.(c|m)?js?$/, /\.vue$/, /\.svelte$/];
-        if (!jsExts.some((reg) => reg.test(filepath))) return;
+        // Vite < 5 names its helper modules without the .js extension.
+        const isVite4HelperModule =
+          /^\0vite\/(preload-helper|modulepreload-polyfill)$/.test(filepath);
+        if (!isVite4HelperModule && !jsExts.some((reg) => reg.test(filepath)))
+          return;
 
         const baseTransformOptions = {
           root: process.cwd(),
