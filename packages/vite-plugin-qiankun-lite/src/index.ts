@@ -186,49 +186,57 @@ export default function viteQiankun(opts: Options): PluginOption {
           )}, "")`;
         }
       },
-      transformIndexHtml(html: string) {
-        const $ = load(html);
+      transformIndexHtml: {
+        // @vitejs/plugin-legacy removes the module script when
+        // renderModernChunks is false, which it cannot do once the script
+        // has been rewritten, so this must run after it whatever the plugin
+        // order is.
+        order: "post",
+        handler(html: string) {
+          const $ = load(html);
 
-        $("head").prepend(`
+          // Written in ES5 because a legacy-only build must run in browsers
+          // that only support ES5.
+          $("head").prepend(`
     <script>
-      const nativeGlobal = Function("return this")();
-      nativeGlobal.__QIANKUN_WINDOW__ = nativeGlobal.__QIANKUN_WINDOW__ || {};
-      nativeGlobal.__QIANKUN_WINDOW__["${opts.name}"] = nativeGlobal.proxy || nativeGlobal;
+      (function () {
+        var nativeGlobal = Function("return this")();
+        nativeGlobal.__QIANKUN_WINDOW__ = nativeGlobal.__QIANKUN_WINDOW__ || {};
+        nativeGlobal.__QIANKUN_WINDOW__["${opts.name}"] = nativeGlobal.proxy || nativeGlobal;
+      })();
     </script>
         `);
 
-        const moduleTags = $(
-          'body script[src][type=module], head script[src][crossorigin=""]',
-        );
-        if (!moduleTags || !moduleTags.length) {
-          return;
-        }
-        moduleTags.each(
-          (_, moduleTag) =>
-            void moduleScriptToGeneralScript($(moduleTag), publicPath),
-        );
+          const moduleTags = $(
+            'body script[src][type=module], head script[src][crossorigin=""]',
+          );
+          if (moduleTags.length) {
+            moduleTags.each(
+              (_, moduleTag) =>
+                void moduleScriptToGeneralScript($(moduleTag), publicPath),
+            );
+            const script$ = moduleTags.last();
+            exposeLifecycles(script$, script$.html() ?? "", opts.name);
+            return $.html();
+          }
 
-        const script$ = moduleTags.last();
-        script$?.html(`
-      window["${opts.name}"] = {};
-      const lifecycleNames = ["bootstrap", "mount", "unmount", "update"];
-      ${script$.html()}.then((lifecycleHooks) => {
-        lifecycleNames.forEach((lifecycleName) =>
-          window["${opts.name}"][lifecycleName].resolve(
-            lifecycleHooks[lifecycleName],
-          ),
-        );
-      });
-      lifecycleNames.forEach((lifecycleName) => {
-        let resolve;
-        const promise = new Promise((_resolve) => (resolve = _resolve));
-        window["${opts.name}"][lifecycleName] = Object.assign(
-          (...args) => promise.then((lifecycleHook) => lifecycleHook(...args)),
-          { resolve },
-        );
-      });
-    `);
-        return $.html();
+          // @vitejs/plugin-legacy with renderModernChunks: false emits no module
+          // script, so the lifecycles are taken from the SystemJS entry instead.
+          const legacyEntry$ = $("script#vite-legacy-entry[data-src]");
+          const legacyEntrySrc = legacyEntry$.attr("data-src");
+          if (!legacyEntrySrc) {
+            return;
+          }
+          exposeLifecycles(
+            legacyEntry$,
+            `System.import(${toScriptUrlExpression(
+              legacyEntrySrc,
+              publicPath,
+            )})`,
+            opts.name,
+          );
+          return $.html();
+        },
       },
     },
   ];
@@ -240,7 +248,14 @@ function moduleScriptToGeneralScript(
 ) {
   const scriptSrc = script$.attr("src");
   if (!scriptSrc) return;
+  script$
+    .removeAttr("src")
+    .removeAttr("type")
+    .html(`import(${toScriptUrlExpression(scriptSrc, publicPath)})`);
+  return script$;
+}
 
+function toScriptUrlExpression(scriptSrc: string, publicPath: string) {
   // If scriptSrc is already a full URL (not just a path), don't add a prefix; otherwise add the prefix.
   let prefix = `""`;
   try {
@@ -251,12 +266,37 @@ function moduleScriptToGeneralScript(
   } catch (error) {
     prefix = publicPath;
   }
+  return `${prefix} + ${JSON.stringify(scriptSrc)}`;
+}
 
-  script$
-    .removeAttr("src")
-    .removeAttr("type")
-    .html(`import(${prefix} + "${scriptSrc}")`);
-  return script$;
+function exposeLifecycles(
+  script$: Cheerio<Element>,
+  importExpression: string,
+  appName: string,
+) {
+  script$.html(`
+      (function () {
+        var lifecycleNames = ["bootstrap", "mount", "unmount", "update"];
+        var resolveLifecycleHooks = {};
+        window["${appName}"] = {};
+        lifecycleNames.forEach(function (lifecycleName) {
+          var lifecycleHookPromise = new Promise(function (resolve) {
+            resolveLifecycleHooks[lifecycleName] = resolve;
+          });
+          window["${appName}"][lifecycleName] = function () {
+            var args = arguments;
+            return lifecycleHookPromise.then(function (lifecycleHook) {
+              return lifecycleHook.apply(null, args);
+            });
+          };
+        });
+        ${importExpression}.then(function (lifecycleHooks) {
+          lifecycleNames.forEach(function (lifecycleName) {
+            resolveLifecycleHooks[lifecycleName](lifecycleHooks[lifecycleName]);
+          });
+        });
+      })();
+    `);
 }
 
 function reactRefreshModuleScriptToGeneralScript(
