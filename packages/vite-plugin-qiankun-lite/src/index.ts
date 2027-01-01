@@ -1,17 +1,31 @@
-import { transformAsync } from "@babel/core";
 import { type Cheerio, type Element, load } from "cheerio";
-import type { PluginOption, ResolvedConfig } from "vite";
-import plugin from "./babel-plugin-transform-global-variables";
+import {
+  moduleRunnerTransform,
+  type PluginOption,
+  type ResolvedConfig,
+  transformWithOxc,
+} from "vite";
+import { createSandboxRunner } from "./sandbox-runner";
+import {
+  createSandboxRunnerMiddleware,
+  sandboxRunnerEndpoint,
+} from "./sandbox-runner-middleware";
 
 type Options = {
   name: string;
   sandbox?: boolean;
 };
 
+const qiankunGlobalVariables = [
+  "__INJECTED_PUBLIC_PATH_BY_QIANKUN__",
+  "__POWERED_BY_QIANKUN__",
+];
+
 export default function viteQiankun(opts: Options): PluginOption {
   let config: ResolvedConfig;
   const qiankunWindow = `__QIANKUN_WINDOW__["${opts.name}"]`;
   let publicPath = `(${qiankunWindow}.__INJECTED_PUBLIC_PATH_BY_QIANKUN__ || "")`;
+  const sandboxRunner = `window.${sandboxRunnerKey}`;
   return [
     {
       name: "qiankun:remain-exports",
@@ -47,25 +61,41 @@ export default function viteQiankun(opts: Options): PluginOption {
               let [htmlStr, ...rest] = args;
               if (typeof htmlStr === "string") {
                 const $ = load(htmlStr);
-                moduleScriptToGeneralScript(
-                  $($(`script[src=${config.base}@vite/client]`).get(0)),
-                  publicPath,
+                const viteClient$ = $(
+                  $(`script[src=${config.base}@vite/client]`).get(0),
                 );
-                const moduleScripts$ = $("script:not([src])[type=module]");
-                moduleScripts$.each((_, moduleScript) => {
-                  const moduleScript$ = $(moduleScript);
-                  if (
-                    moduleScript$
-                      .text()
-                      .includes(`${config.base}@react-refresh`)
-                  ) {
+                const reactRefreshModuleScripts$ = $(
+                  "script:not([src])[type=module]",
+                ).filter((_, moduleScript) =>
+                  $(moduleScript)
+                    .text()
+                    .includes(`${config.base}@react-refresh`),
+                );
+                if (opts.sandbox) {
+                  viteClient$.each((_, script) => {
+                    loadInSandbox(
+                      $(script),
+                      `${publicPath} + "${config.base}@vite/client"`,
+                      sandboxRunner,
+                    );
+                  });
+                  reactRefreshModuleScripts$.each((_, script) => {
+                    installReactRefreshInSandbox(
+                      $(script),
+                      `${publicPath} + "${config.base}@react-refresh"`,
+                      sandboxRunner,
+                    );
+                  });
+                } else {
+                  moduleScriptToGeneralScript(viteClient$, publicPath);
+                  reactRefreshModuleScripts$.each((_, script) => {
                     reactRefreshModuleScriptToGeneralScript(
-                      moduleScript$,
+                      $(script),
                       `${publicPath} + "${config.base}@react-refresh"`,
                       opts.name,
                     );
-                  }
-                });
+                  });
+                }
                 htmlStr = $.html();
               }
               return end(htmlStr, ...rest);
@@ -76,98 +106,87 @@ export default function viteQiankun(opts: Options): PluginOption {
       },
     },
     {
-      name: "qiankun:support-sandbox",
+      name: "qiankun:expose-qiankun-globals",
       enforce: "post",
       async transform(code, id) {
+        // With the sandbox, modules run with qiankun's proxy as their window,
+        // so they already see the values qiankun sets on it.
+        if (opts.sandbox) return;
         const [filepath] = id.split("?");
-        const jsExts = [/\.[jt]sx?$/, /\.(c|m)?js?$/, /\.vue$/, /\.svelte$/];
-        // Vite < 5 names its helper modules without the .js extension.
-        const isVite4HelperModule =
-          /^\0vite\/(preload-helper|modulepreload-polyfill)$/.test(filepath);
-        if (!isVite4HelperModule && !jsExts.some((reg) => reg.test(filepath)))
-          return;
-
-        const baseTransformOptions = {
-          root: process.cwd(),
-          filename: id,
-          sourceFileName: filepath,
-          sourceMaps: true,
-        };
-
-        if (!opts.sandbox) {
-          const qiankunGlobalVariables = [
-            "window.__INJECTED_PUBLIC_PATH_BY_QIANKUN__",
-            "window.__POWERED_BY_QIANKUN__",
-          ];
-          if (
-            !qiankunGlobalVariables.some((qiankunGlobalVariable) =>
-              code.includes(qiankunGlobalVariable),
-            )
-          )
-            return;
-
-          const result = await transformAsync(code, {
-            ...baseTransformOptions,
-            plugins: [
-              [
-                plugin,
-                {
-                  replace: qiankunGlobalVariables.reduce(
-                    (acc, qiankunGlobalVariable) => {
-                      acc[qiankunGlobalVariable] =
-                        qiankunGlobalVariable.replace("window", qiankunWindow);
-                      return acc;
-                    },
-                    {} as Record<string, string>,
-                  ),
-                },
-              ],
-            ],
-          });
-
-          if (result?.code) {
-            return {
-              code: result.code,
-              map: result.map,
-            };
-          }
-
+        if (!isJavaScriptModule(filepath)) return;
+        if (!qiankunGlobalVariables.some((name) => code.includes(name))) {
           return;
         }
-
-        if (!/(document|window|globalThis|self)/g.test(code)) return;
-
-        const sandboxedCode = isViteClient(filepath)
-          ? patchViteClientStyleInsertion(code)
-          : code;
-        const result = await transformAsync(sandboxedCode, {
-          ...baseTransformOptions,
-          plugins: [
-            [
-              plugin,
-              {
-                replace: {
-                  ...Object.keys(config.define ?? []).reduce(
-                    (acc, key) => {
-                      acc[key] = `${qiankunWindow}.${key}`;
-                      return acc;
-                    },
-                    {} as Record<string, string>,
-                  ),
-                  window: qiankunWindow,
-                },
-                addWindowPrefix: true,
-              },
-            ],
-          ],
+        // Vite's own define is not applied to modules served in dev.
+        const result = await transformWithOxc(code, id, {
+          lang: "js",
+          define: Object.fromEntries(
+            qiankunGlobalVariables.map((name) => [
+              `window.${name}`,
+              `${qiankunWindow}.${name}`,
+            ]),
+          ),
         });
-
-        if (result?.code) {
-          return {
-            code: result.code,
-            map: result.map,
-          };
-        }
+        return { code: result.code, map: result.map };
+      },
+    },
+    {
+      name: "qiankun:sandbox-vite-client",
+      enforce: "post",
+      apply: "serve",
+      transform(code, id) {
+        if (!opts.sandbox) return;
+        const [filepath] = id.split("?");
+        if (!isViteClient(filepath)) return;
+        return { code: patchViteClientStyleInsertion(code), map: null };
+      },
+    },
+    {
+      name: "qiankun:sandbox-runner-server",
+      apply: "serve",
+      configureServer(server) {
+        if (!opts.sandbox) return;
+        // Added before Vite's own middlewares, because its SPA fallback would
+        // answer the runner's requests with index.html. Vite has already
+        // applied its CORS and host checks at this point, and transformRequest
+        // applies its file access checks.
+        server.middlewares.use(createSandboxRunnerMiddleware(server));
+      },
+    },
+    {
+      name: "qiankun:sandbox-runner-build",
+      enforce: "post",
+      apply: "build",
+      config() {
+        if (!opts.sandbox) return;
+        // The browser would preload the chunks as native modules, which the
+        // runner never uses, because it fetches them as text to run them in
+        // the sandbox.
+        return { build: { modulePreload: false } };
+      },
+      // After Vite's import analysis, which finds the dynamic imports to add
+      // the CSS of lazily loaded chunks, and would find none once converted.
+      generateBundle: {
+        order: "post",
+        async handler(outputOptions, bundle) {
+          // @vitejs/plugin-legacy's SystemJS chunks are loaded with script
+          // elements, which qiankun already runs in the sandbox.
+          if (!opts.sandbox || outputOptions.format !== "es") return;
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== "chunk") continue;
+            const result = await moduleRunnerTransform(
+              chunk.code,
+              chunk.map as Parameters<typeof moduleRunnerTransform>[1],
+              chunk.fileName,
+              chunk.code,
+            );
+            if (!result) continue;
+            chunk.code = result.code;
+            if (chunk.map && result.map) {
+              chunk.map = Object.assign(chunk.map, result.map);
+            }
+          }
+        },
       },
     },
     {
@@ -206,6 +225,47 @@ export default function viteQiankun(opts: Options): PluginOption {
             'body script[src][type=module], head script[src][crossorigin=""]',
           );
           if (moduleTags.length) {
+            if (opts.sandbox) {
+              // Run by qiankun like any other inline script, so `window` is
+              // the sandbox's proxy here.
+              const urlExpressions = moduleTags
+                .map((_, moduleTag) =>
+                  toScriptUrlExpression($(moduleTag).attr("src")!, publicPath),
+                )
+                .get();
+              const runnerOptions = `{ sandbox: window, entryUrl: ${urlExpressions.at(-1)}, devServerEndpoint: ${
+                config.command === "serve"
+                  ? JSON.stringify(`${config.base}${sandboxRunnerEndpoint}`)
+                  : "null"
+              } }`;
+              // Run by qiankun like any other inline script, so `window` is
+              // the sandbox's proxy here. It follows the script that sets up
+              // __QIANKUN_WINDOW__, which the entry URL is read from.
+              $("head > script").first().after(`
+    <script>
+      window.${sandboxRunnerKey} = (${createSandboxRunner.toString()})(${runnerOptions});
+    </script>
+        `);
+              moduleTags.each((index, moduleTag) => {
+                const moduleTag$ = $(moduleTag);
+                if (index < moduleTags.length - 1) {
+                  loadInSandbox(
+                    moduleTag$,
+                    urlExpressions[index],
+                    sandboxRunner,
+                  );
+                  return;
+                }
+                moduleTag$.removeAttr("src").removeAttr("type");
+                exposeLifecycles(
+                  moduleTag$,
+                  loadInSandboxExpression(urlExpressions[index], sandboxRunner),
+                  opts.name,
+                );
+              });
+              return $.html();
+            }
+
             moduleTags.each(
               (_, moduleTag) =>
                 void moduleScriptToGeneralScript($(moduleTag), publicPath),
@@ -248,6 +308,40 @@ export default function viteQiankun(opts: Options): PluginOption {
   ];
 }
 
+function loadInSandbox(
+  script$: Cheerio<Element>,
+  urlExpression: string,
+  sandboxRunner: string,
+) {
+  script$
+    .removeAttr("src")
+    .removeAttr("type")
+    .html(`${loadInSandboxExpression(urlExpression, sandboxRunner)};`);
+  return script$;
+}
+
+function loadInSandboxExpression(urlExpression: string, sandboxRunner: string) {
+  return `${sandboxRunner}.enqueue(function () { return ${sandboxRunner}.load(${urlExpression}); })`;
+}
+
+function installReactRefreshInSandbox(
+  script$: Cheerio<Element>,
+  reactRefreshUrlExpression: string,
+  sandboxRunner: string,
+) {
+  script$.removeAttr("type").html(`
+      ${sandboxRunner}.enqueue(function () {
+        return ${sandboxRunner}.load(${reactRefreshUrlExpression}).then(function (module) {
+          module.default.injectIntoGlobalHook(window);
+          window.$RefreshReg$ = function () {};
+          window.$RefreshSig$ = function () { return function (type) { return type; }; };
+          window.__vite_plugin_react_preamble_installed__ = true;
+        });
+      });
+  `);
+  return script$;
+}
+
 function moduleScriptToGeneralScript(
   script$: Cheerio<Element>,
   publicPath: string,
@@ -269,7 +363,7 @@ function toScriptUrlExpression(scriptSrc: string, publicPath: string) {
     if (!url.protocol || !url.host) {
       throw new Error("");
     }
-  } catch (error) {
+  } catch {
     prefix = publicPath;
   }
   return `${prefix} + ${JSON.stringify(scriptSrc)}`;
@@ -324,6 +418,12 @@ function reactRefreshModuleScriptToGeneralScript(
   return script$;
 }
 
+function isJavaScriptModule(filepath: string) {
+  return [/\.[jt]sx?$/, /\.(c|m)?js?$/, /\.vue$/, /\.svelte$/].some((re) =>
+    re.test(filepath),
+  );
+}
+
 function isViteClient(filepath: string) {
   // Vite+ ships the Vite client under dist/vite/client instead.
   return /\/dist\/(vite\/)?client\/client\.mjs$/.test(filepath);
@@ -340,3 +440,4 @@ function patchViteClientStyleInsertion(code: string) {
 }
 
 const reactRefreshPreamblesKey = "__QIANKUN_LITE_REACT_REFRESH_PREAMBLES__";
+const sandboxRunnerKey = "__QIANKUN_LITE_SANDBOX_RUNNER__";

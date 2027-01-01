@@ -7,8 +7,8 @@ A simple Vite plugin for efficiently running MicroFrontend applications using [q
 - Offers the simplest method for integrating qiankun with Vite.
 - Preserves Vite's benefits in constructing ES modules.
 - Allows for one-click configuration without disrupting existing Vite setups.
-- Includes a comprehensive JS Sandbox whenever feasible (experimental).
-- Supports React's HMR (Hot Module Replacement).
+- Runs sub applications, dependencies included, in qiankun's JS sandbox, both in dev and in builds.
+- Supports HMR (Hot Module Replacement), including React Fast Refresh, with or without the sandbox.
 
 ## Requirements
 
@@ -39,13 +39,38 @@ export default defineConfig({
 });
 ```
 
+## Options
+
+| Option    | Type      | Default  | Description                                                              |
+| --------- | --------- | -------- | ------------------------------------------------------------------------ |
+| `name`    | `string`  | required | The name the sub application is registered with in the main application. |
+| `sandbox` | `boolean` | `false`  | Runs the sub application's modules in qiankun's JS sandbox. See below.   |
+
+## JS Sandbox
+
+qiankun 2 isolates a sub application by evaluating its scripts inside `with (proxy)`, where `proxy` stands in for `window`. ES modules are loaded by the browser instead, so they run against the real `window` and escape the sandbox.
+
+With `sandbox: true`, the plugin loads the sub application's modules with a small runtime that fetches each module and evaluates it the same way qiankun evaluates classic scripts. Every global the modules read or write, through `window`, `self`, `globalThis` or a bare name, goes to qiankun's sandbox, whether it comes from the application, a dependency or a lazily loaded chunk. Sub applications are isolated as much as sub applications built with webpack are.
+
+- In dev, the modules are served through the `/@qiankun-lite/sandbox-runner` endpoint of the dev server, and HMR keeps working. The endpoint only answers the runtime's `fetch` requests, under the same CORS, host and file access rules as the rest of the dev server.
+- In builds, the chunks are emitted in the format of Vite's module runner. `build.modulePreload` is turned off, because the runtime fetches the chunks itself; it fetches the static imports of a module as soon as it has the module.
+
+The sandbox shares these limits with qiankun's sandbox for classic scripts:
+
+- Code evaluated with `new Function` or indirect `eval` runs against the real `window`.
+- The real `window` can still be reached through the DOM, for example `document.defaultView`, and the prototypes of built-in objects are shared.
+- Modules served from another origin than the sub application's entry, and web workers, are loaded by the browser and run outside the sandbox.
+- It isolates globals, and is not a security boundary.
+
+The main application must keep qiankun's `sandbox` option enabled, which is the default. The modules are evaluated with `eval`, so a Content Security Policy must allow `'unsafe-eval'`, as qiankun already requires for classic scripts.
+
 ## Comparison with vite-plugin-qiankun
 
 This plugin is primarily inspired by [vite-plugin-qiankun](https://github.com/tengmaoqing/vite-plugin-qiankun) but differs in the following ways:
 
 - You can get started with just adding the plugin.
 - This means you don't need to use functions like `exportLifeCycleHooks` to export qiankun's lifecycle or constants like `qiankunWindow` to access the proxy window provided by qiankun.
-- Offers a comprehensive JS Sandbox wherever possible.
+- Runs ES modules in qiankun's JS sandbox instead of rewriting references to `window`.
 
 ## Inspiration
 

@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview --port 8003",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "dev:vite-plus": "vp dev --port 8003"
+    "dev:vite-plus": "vp dev --port 8003",
+    "build:vite-plus": "vp build",
+    "preview:vite-plus": "vp preview --port 8003"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

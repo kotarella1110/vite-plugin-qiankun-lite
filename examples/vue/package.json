@@ -7,7 +7,9 @@
     "dev": "vite --port 8002",
     "build": "vue-tsc && vite build",
     "preview": "vite preview --port 8002",
-    "dev:vite-plus": "vp dev --port 8002"
+    "dev:vite-plus": "vp dev --port 8002",
+    "build:vite-plus": "vp build",
+    "preview:vite-plus": "vp preview --port 8002"
   },
   "dependencies": {
     "vue": "^3.4.19"

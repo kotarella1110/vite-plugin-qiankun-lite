@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+const sandboxProbeResults = {
+  window: "written through window",
+  globalThis: "written through globalThis",
+  self: "written through self",
+  dependency: "written by a dependency",
+  lazyChunk: "written by a lazy chunk",
+  lazyChunkCss: true,
+};
+
 test.describe("integration tests for micro frontend", () => {
   test("should mount react sub app", async ({ page }) => {
     const pageErrors: string[] = [];
@@ -25,10 +34,45 @@ test.describe("integration tests for micro frontend", () => {
     ).toBeVisible();
   });
 
+  test("should let a sub app read the globals it writes", async ({ page }) => {
+    await page.goto("/react");
+    const probe = page.locator("[data-sandbox-probe]");
+    await expect(probe).toHaveCount(1);
+    expect(
+      JSON.parse((await probe.getAttribute("data-sandbox-probe"))!),
+    ).toEqual(sandboxProbeResults);
+  });
+
+  test("should keep sub app globals out of the main app's window", async ({
+    page,
+  }) => {
+    test.skip(
+      !process.env.VITE_SANDBOX,
+      "sub apps write to the main app's window without the sandbox",
+    );
+    await page.goto("/react");
+    await expect(page.locator("[data-sandbox-probe]")).toHaveCount(1);
+    expect(
+      await page.evaluate(() =>
+        [
+          "__SANDBOX_PROBE_WINDOW__",
+          "__SANDBOX_PROBE_GLOBAL_THIS__",
+          "__SANDBOX_PROBE_SELF__",
+          "__SANDBOX_PROBE_DEPENDENCY__",
+          "__SANDBOX_PROBE_LAZY_CHUNK__",
+        ].filter((name) => name in window),
+      ),
+    ).toEqual([]);
+  });
+
   test("should keep sub app styles after remounting", async ({ page }) => {
     test.skip(
       !process.env.VITE_SANDBOX,
       "sub app styles are added to the document head without the sandbox",
+    );
+    test.skip(
+      process.env.E2E_MODE === "preview",
+      "built sub apps load their styles with link elements",
     );
     const subAppStyles = page.locator("#sub-app style[data-vite-dev-id]");
     await page.goto("/react");

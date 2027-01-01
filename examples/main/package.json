@@ -7,7 +7,9 @@
     "dev": "vite --port 8000",
     "build": "tsc && vite build",
     "preview": "vite preview --port 8000",
-    "dev:vite-plus": "vp dev --port 8000"
+    "dev:vite-plus": "vp dev --port 8000",
+    "build:vite-plus": "vp build",
+    "preview:vite-plus": "vp preview --port 8000"
   },
   "dependencies": {
     "qiankun": "^2.10.16",
