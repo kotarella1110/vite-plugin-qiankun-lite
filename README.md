@@ -10,6 +10,14 @@ A simple Vite plugin for efficiently running MicroFrontend applications using [q
 - Includes a comprehensive JS Sandbox whenever feasible (experimental).
 - Supports React's HMR (Hot Module Replacement).
 
+## Requirements
+
+- Vite 8 (including Vite+)
+- Node.js 20.19+ or 22.12+
+- qiankun 2 for the main application. qiankun 3 runs Vite sub applications natively, so use its official [`@qiankunjs/bundler-plugin`](https://www.npmjs.com/package/@qiankunjs/bundler-plugin) instead.
+
+The plugin is published as an ES module only. A Vite config that is loaded as CommonJS can still `require()` it, because the supported Node.js versions can load ES modules with `require()`.
+
 ## Installation
 
 ```bash
