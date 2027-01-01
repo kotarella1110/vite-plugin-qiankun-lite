@@ -47,7 +47,7 @@
     "test": "vp test"
   },
   "dependencies": {
-    "cheerio": "1.0.0-rc.12"
+    "parse5": "^8.1.1"
   },
   "devDependencies": {
     "acorn": "^8.11.3",
