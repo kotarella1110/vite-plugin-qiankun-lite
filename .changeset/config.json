@@ -11,5 +11,6 @@
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
   "ignore": [],
-  "format": false
+  "format": false,
+  "stagedPublishing": true
 }
