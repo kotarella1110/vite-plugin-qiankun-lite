@@ -236,7 +236,7 @@ function moduleScriptToGeneralScript(
 
   // If scriptSrc is already a full URL (not just a path), don't add a prefix; otherwise add the prefix.
   let prefix = `""`;
-  try{
+  try {
     const url = new URL(scriptSrc.replace(/^\/\//, "http://"));
     if (!url.protocol || !url.host) {
       throw new Error("");
