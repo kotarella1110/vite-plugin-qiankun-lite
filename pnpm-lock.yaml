@@ -345,6 +345,9 @@ importers:
       '@types/babel__helper-plugin-utils':
         specifier: ^7.10.3
         version: 7.10.3
+      acorn:
+        specifier: ^8.11.3
+        version: 8.11.3
       babel-plugin-tester:
         specifier: ^11.0.4
         version: 11.0.4(@babel/core@7.24.0(supports-color@5.5.0))(supports-color@5.5.0)

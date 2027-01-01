@@ -58,6 +58,7 @@
     "@types/babel__core": "^7.20.5",
     "@types/babel__generator": "^7.6.8",
     "@types/babel__helper-plugin-utils": "^7.10.3",
+    "acorn": "^8.11.3",
     "babel-plugin-tester": "^11.0.4"
   },
   "peerDependencies": {
