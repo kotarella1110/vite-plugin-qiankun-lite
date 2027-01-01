@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.3.1
+
+### Patch Changes
+
+- [#35](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/35) [`fc2aaa9`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/fc2aaa995bde14ec0d750c64f2268478bcde394a) Thanks [@grtan](https://github.com/grtan)! - Fix the issue that script src may be wrong
+
 ## 1.3.0
 
 ### Minor Changes
