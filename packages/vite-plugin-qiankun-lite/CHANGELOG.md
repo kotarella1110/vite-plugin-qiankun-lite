@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.3.4
+
+### Patch Changes
+
+- [#45](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/45) [`a1758f2`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/a1758f2d4275a12a1fcd52889f6fb386114cf8f9) Thanks [@kotarella1110](https://github.com/kotarella1110)! - fix: Keep styles injected by the Vite client in dev when a sub app is remounted with `sandbox` enabled
+
 ## 1.3.3
 
 ### Patch Changes
