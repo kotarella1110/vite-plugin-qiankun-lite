@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.3.3
+
+### Patch Changes
+
+- [#44](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/44) [`7597ba0`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/7597ba02d03065e0b17283411e030b644f9354c9) Thanks [@kotarella1110](https://github.com/kotarella1110)! - fix: Apply the sandbox transform to Vite 4's preload helper and modulepreload polyfill so that they use the sandboxed document
+
 ## 1.3.2
 
 ### Patch Changes
