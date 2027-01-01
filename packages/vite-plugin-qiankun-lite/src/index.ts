@@ -138,7 +138,10 @@ export default function viteQiankun(opts: Options): PluginOption {
 
         if (!/(document|window|globalThis|self)/g.test(code)) return;
 
-        const result = await transformAsync(code, {
+        const sandboxedCode = isViteClient(filepath)
+          ? patchViteClientStyleInsertion(code)
+          : code;
+        const result = await transformAsync(sandboxedCode, {
           ...baseTransformOptions,
           plugins: [
             [
@@ -267,4 +270,18 @@ function reactRefreshModuleScriptToGeneralScript(
       })(new Function("return this")());
   `);
   return script$;
+}
+
+function isViteClient(filepath: string) {
+  return filepath.endsWith("/vite/dist/client/client.mjs");
+}
+
+// qiankun records only the styles added through the patched appendChild /
+// insertBefore and re-adds only those on remount, so styles the Vite client adds
+// with insertAdjacentElement would be lost after switching apps.
+function patchViteClientStyleInsertion(code: string) {
+  return code.replace(
+    /lastInsertedStyle\.insertAdjacentElement\((['"])afterend\1,\s*style\)/g,
+    "document.head.insertBefore(style, lastInsertedStyle.nextSibling)",
+  );
 }
