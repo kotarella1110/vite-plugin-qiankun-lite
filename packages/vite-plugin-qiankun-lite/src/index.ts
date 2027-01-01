@@ -43,7 +43,6 @@ export default function viteQiankun(opts: Options): PluginOption {
             if (config.isProduction) return next();
 
             const end = res.end.bind(res);
-            // biome-ignore lint/suspicious/noExplicitAny: <explanation>
             res.end = (...args: any[]) => {
               let [htmlStr, ...rest] = args;
               if (typeof htmlStr === "string") {
@@ -113,19 +112,14 @@ export default function viteQiankun(opts: Options): PluginOption {
               [
                 plugin,
                 {
-                  replace: {
-                    ...qiankunGlobalVariables.reduce(
-                      (acc, qiankunGlobalVariable) => {
-                        acc[qiankunGlobalVariable] =
-                          qiankunGlobalVariable.replace(
-                            "window",
-                            qiankunWindow,
-                          );
-                        return acc;
-                      },
-                      {} as Record<string, string>,
-                    ),
-                  },
+                  replace: qiankunGlobalVariables.reduce(
+                    (acc, qiankunGlobalVariable) => {
+                      acc[qiankunGlobalVariable] =
+                        qiankunGlobalVariable.replace("window", qiankunWindow);
+                      return acc;
+                    },
+                    {} as Record<string, string>,
+                  ),
                 },
               ],
             ],

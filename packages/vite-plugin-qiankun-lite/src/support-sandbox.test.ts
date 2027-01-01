@@ -1,5 +1,5 @@
 import type { Plugin, ResolvedConfig } from "vite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import viteQiankun from ".";
 
 const transform = async (

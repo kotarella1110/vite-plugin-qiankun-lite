@@ -2,50 +2,56 @@
   "name": "vite-plugin-qiankun-lite",
   "version": "1.5.1",
   "description": "A simple Vite plugin for efficiently running MicroFrontend applications using qiankun",
-  "author": {
-    "name": "Kotaro Sugawara",
-    "email": "kotarella1110@gmail.com"
-  },
   "keywords": [
-    "qiankun",
     "micro frontend",
-    "microfrontend",
     "micro frontends",
-    "microfrontends",
     "micro-frontend",
     "micro-frontends",
+    "microfrontend",
+    "microfrontends",
     "microservice",
+    "qiankun",
     "typescript",
     "vite",
     "vite-plugin",
     "vite-plugin-qiankun",
     "vite-plugin-qiankun-lite"
   ],
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
-    }
+  "homepage": "https://github.com/kotarella1110/vite-plugin-qiankun-lite#readme",
+  "bugs": {
+    "url": "https://github.com/kotarella1110/vite-plugin-qiankun-lite/issues"
   },
-  "files": [
-    "dist"
-  ],
   "license": "MIT",
+  "author": {
+    "name": "Kotaro Sugawara",
+    "email": "kotarella1110@gmail.com"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kotarella1110/vite-plugin-qiankun-lite.git"
   },
-  "bugs": {
-    "url": "https://github.com/kotarella1110/vite-plugin-qiankun-lite/issues"
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
   },
-  "homepage": "https://github.com/kotarella1110/vite-plugin-qiankun-lite#readme",
   "scripts": {
-    "dev": "unbuild --stub",
-    "build": "unbuild",
-    "test": "vitest"
+    "dev": "vp pack --watch --no-clean",
+    "build": "vp pack",
+    "test": "vp test"
   },
   "dependencies": {
     "@babel/core": "^7.24.0",
@@ -59,7 +65,9 @@
     "@types/babel__generator": "^7.6.8",
     "@types/babel__helper-plugin-utils": "^7.10.3",
     "acorn": "^8.11.3",
-    "babel-plugin-tester": "^11.0.4"
+    "babel-plugin-tester": "^11.0.4",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   },
   "peerDependencies": {
     "vite": ">= 4 < 9"

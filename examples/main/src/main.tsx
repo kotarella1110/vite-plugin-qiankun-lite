@@ -12,7 +12,6 @@ import type { RootProps } from "./types.ts";
 
 import "./index.css";
 
-// biome-ignore lint/style/noNonNullAssertion: <explanation>
 const container = document.getElementById("main-app")!;
 const root = ReactDOM.createRoot(container);
 

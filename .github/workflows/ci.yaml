@@ -2,31 +2,40 @@ name: CI
 
 on: [push]
 
+permissions:
+  contents: read
+
 jobs:
   static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/composite-actions/setup-pnpm
-      - run: pnpm check
-      - run: pnpm build
+      - uses: ./.github/composite-actions/setup-vp
+      - run: vp run check
   unit-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/composite-actions/setup-pnpm
-      - run: pnpm test
+      - uses: ./.github/composite-actions/setup-vp
+      - run: vp run test
   e2e-test:
-    name: "e2e-test (sandbox: ${{ matrix.sandbox }})"
+    name: "e2e-test (vite: ${{ matrix.vite }}, sandbox: ${{ matrix.sandbox }})"
     runs-on: ubuntu-latest
     strategy:
       matrix:
+        vite: [vite, vite-plus]
         sandbox: [true, false]
-        vite-version: [^5, ^6, ^7]
+    env:
+      E2E_VITE: ${{ matrix.vite }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/composite-actions/setup-pnpm
+      - uses: ./.github/composite-actions/setup-vp
+      - if: matrix.vite == 'vite-plus'
+        name: Run the examples on Vite+
+        run: |
+          printf 'overrides:\n  "vite@*": "catalog:"\n' >> pnpm-workspace.yaml
+          vp install --no-frozen-lockfile
       - if: matrix.sandbox == true
         run: echo 'VITE_SANDBOX=true' >> $GITHUB_ENV
-      - run: pnpm --filter vite-plugin-qiankun-lite build
-      - run: pnpm e2e
+      - run: vp run --filter vite-plugin-qiankun-lite build
+      - run: vp run e2e

@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const devScript =
+  process.env.E2E_VITE === "vite-plus" ? "dev:vite-plus" : "dev";
+
 /**
  * Read environment variables from file.
  * https://github.com/motdotla/dotenv
@@ -71,22 +74,22 @@ export default defineConfig({
   /* Run your local dev server before starting the tests */
   webServer: [
     {
-      command: "pnpm --filter main-app dev",
+      command: `vp run --filter main-app ${devScript}`,
       url: "http://localhost:8000",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "pnpm --filter react-app dev",
+      command: `vp run --filter react-app ${devScript}`,
       url: "http://localhost:8001",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "pnpm --filter vue-app dev",
+      command: `vp run --filter vue-app ${devScript}`,
       url: "http://localhost:8002",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "pnpm --filter svelte-app dev",
+      command: `vp run --filter svelte-app ${devScript}`,
       url: "http://localhost:8003",
       reuseExistingServer: !process.env.CI,
     },

@@ -5,7 +5,6 @@ import "./style.css";
 
 let app: AppType | null = null;
 
-// biome-ignore lint/suspicious/noExplicitAny: <explanation>
 const render = (props: any = {}) => {
   const { container } = props;
 
@@ -25,13 +24,11 @@ export async function bootstrap() {
   console.log(`${name} bootstrap`);
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: <explanation>
 export async function mount(props: any) {
   console.log(`${name} mount`, props);
   render(props);
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: <explanation>
 export async function unmount(props: any) {
   console.log(`${name} unmount`, props);
   if (app) {
@@ -40,7 +37,6 @@ export async function unmount(props: any) {
   }
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: <explanation>
 export async function update(props: any) {
   console.log(`${name} update`, props);
 }

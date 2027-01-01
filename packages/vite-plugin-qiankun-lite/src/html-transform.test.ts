@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { parse } from "acorn";
 import { load } from "cheerio";
 import type { Plugin, ResolvedConfig } from "vite";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import viteQiankun from ".";
 
 const transformIndexHtml = (html: string) => {
