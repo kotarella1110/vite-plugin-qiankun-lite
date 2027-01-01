@@ -2,10 +2,13 @@ import { expect, test } from "@playwright/test";
 
 test.describe("integration tests for micro frontend", () => {
   test("should mount react sub app", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto("/react");
     await expect(
       page.getByRole("heading", { name: "Vite + React" }),
     ).toBeVisible();
+    expect(pageErrors).toEqual([]);
   });
 
   test("should mount vue sub app", async ({ page }) => {
