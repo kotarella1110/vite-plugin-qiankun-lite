@@ -1,11 +1,14 @@
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 import qiankun from "vite-plugin-qiankun-lite";
-import { name } from "./package.json";
+import packageJson from "./package.json" with { type: "json" };
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [vue(), qiankun({ name, sandbox: !!process.env.VITE_SANDBOX })],
+  plugins: [
+    vue(),
+    qiankun({ name: packageJson.name, sandbox: !!process.env.VITE_SANDBOX }),
+  ],
   server: {
     cors: true,
     origin: "*",

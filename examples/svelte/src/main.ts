@@ -1,9 +1,9 @@
-import type { SvelteComponent } from "svelte";
+import { mount as mountComponent, unmount as unmountComponent } from "svelte";
 import { name } from "../package.json";
 import App from "./App.svelte";
 import "./app.css";
 
-let app: SvelteComponent | null = null;
+let app: ReturnType<typeof mountComponent> | null = null;
 
 // biome-ignore lint/suspicious/noExplicitAny: <explanation>
 const render = (props: any = {}) => {
@@ -14,7 +14,7 @@ const render = (props: any = {}) => {
     : document.querySelector("#app");
 
   if (!app) {
-    app = new App({
+    app = mountComponent(App, {
       target,
     });
   }
@@ -38,7 +38,7 @@ export async function mount(props: any) {
 export async function unmount(props: any) {
   console.log(`${name} unmount`, props);
   if (app) {
-    app.$destroy();
+    unmountComponent(app);
     app = null;
   }
 }
