@@ -1,19 +1,27 @@
 import type { Plugin, ResolvedConfig } from "vite";
 import { describe, expect, it } from "vite-plus/test";
 import viteQiankun from ".";
-import { findElements } from "./html";
+import { mount, runInQiankun, subAppUrl } from "./run-in-qiankun.test-helper";
 
-// Serves html through the middleware that rewrites the HTML the dev server
-// sends, the way Vite's index.html middleware would.
+// Rewrites html the way the dev server does: the plugin's transformIndexHtml
+// hook sees the Vite client and React refresh preamble other plugins have
+// injected, and the middleware rewrites them in the HTML the server sends.
 const serveHtml = (
   html: unknown,
   { sandbox = false, base = "/" }: { sandbox?: boolean; base?: string } = {},
 ) => {
   const plugins = viteQiankun({ name: "sub-app", sandbox }) as Plugin[];
-  const config = { base, isProduction: false } as ResolvedConfig;
+  const config = {
+    base,
+    command: "serve",
+    isProduction: false,
+  } as ResolvedConfig;
   const htmlTransform = plugins.find(
     (plugin) => plugin.name === "qiankun:html-transform",
-  ) as unknown as { configResolved: (config: ResolvedConfig) => void };
+  ) as unknown as {
+    configResolved: (config: ResolvedConfig) => void;
+    transformIndexHtml: { handler: (html: string) => string | undefined };
+  };
   htmlTransform.configResolved(config);
   const middlewares: ((
     req: unknown,
@@ -28,77 +36,84 @@ const serveHtml = (
   let sent: unknown;
   const res = { end: (body: unknown) => (sent = body) };
   middlewares[0]({}, res, () => {});
-  res.end(html);
-  return sent as any;
+  res.end(
+    typeof html === "string"
+      ? htmlTransform.transformIndexHtml.handler(html)
+      : html,
+  );
+  return sent;
 };
 
-const html = `<!doctype html><html><head>
-  <script type="module" src="/@vite/client"></script>
-  <script type="module">import { injectIntoGlobalHook } from "/@react-refresh";
+const devHtml = (base = "/") => `<!doctype html><html><head>
+  <script type="module" src="${base}@vite/client"></script>
+  <script type="module">import { injectIntoGlobalHook } from "${base}@react-refresh";
 injectIntoGlobalHook(window);
 window.$RefreshReg$ = () => {};
 window.$RefreshSig$ = () => (type) => type;</script>
-</head><body><div id="root"></div></body></html>`;
-
-const publicPath =
-  '(__QIANKUN_WINDOW__["sub-app"].__INJECTED_PUBLIC_PATH_BY_QIANKUN__ || "").replace(/\\/$/, "")';
-
-const scripts = (served: string) => {
-  return findElements(served, "script").map((script) => ({
-    type: script.attrs.type,
-    src: script.attrs.src,
-    text: script.text,
-  }));
-};
+</head><body><div id="root"></div><script type="module" src="${base}src/main.tsx"></script></body></html>`;
 
 describe("qiankun:vite-module-script-transform", () => {
   describe("without the sandbox", () => {
-    it("imports the Vite client from the public path", () => {
-      const [viteClient] = scripts(serveHtml(html));
-      expect(viteClient).toEqual({
-        type: undefined,
-        src: undefined,
-        text: `import(${publicPath} + "/@vite/client")`,
-      });
+    it("imports the Vite client and the React refresh runtime from the public path before the app", async () => {
+      const { proxy, nativeImport, nativeGlobal } = await runInQiankun(
+        serveHtml(devHtml()) as string,
+      );
+
+      expect(await mount(proxy)).toBe(`mounted ${subAppUrl}/src/main.tsx`);
+      expect(nativeImport.mock.calls.map(([url]) => url)).toEqual([
+        `${subAppUrl}/@vite/client`,
+        `${subAppUrl}/@react-refresh`,
+        `${subAppUrl}/src/main.tsx`,
+      ]);
+      expect(nativeGlobal.__vite_plugin_react_preamble_installed__).toBe(true);
     });
 
-    it("installs the React refresh preamble for the app with a dynamic import", () => {
-      const [, preamble] = scripts(serveHtml(html));
-      expect(preamble.type).toBeUndefined();
-      expect(preamble.text).toContain(
-        `window.__QIANKUN_LITE_REACT_REFRESH_PREAMBLES__["sub-app"] = import(${publicPath} + "/@react-refresh")`,
+    it("uses the base in the URLs", async () => {
+      const { proxy, nativeImport } = await runInQiankun(
+        serveHtml(devHtml("/app/"), { base: "/app/" }) as string,
+        { publicPath: `${subAppUrl}/app/` },
       );
-    });
+      await mount(proxy);
 
-    it("uses the base in the URLs", () => {
-      const [viteClient, preamble] = scripts(
-        serveHtml(html.replace(/"\/@/g, '"/app/@'), { base: "/app/" }),
-      );
-      expect(viteClient.text).toContain('+ "/app/@vite/client")');
-      expect(preamble.text).toContain('+ "/app/@react-refresh")');
+      expect(nativeImport.mock.calls.map(([url]) => url)).toEqual([
+        `${subAppUrl}/app/@vite/client`,
+        `${subAppUrl}/app/@react-refresh`,
+        `${subAppUrl}/app/src/main.tsx`,
+      ]);
     });
   });
 
   describe("with the sandbox", () => {
-    it("loads the Vite client with the sandbox runner", () => {
-      const [viteClient] = scripts(serveHtml(html, { sandbox: true }));
-      expect(viteClient).toEqual({
-        type: undefined,
-        src: undefined,
-        text: `window.__QIANKUN_LITE_SANDBOX_RUNNER__.enqueue(function () { return window.__QIANKUN_LITE_SANDBOX_RUNNER__.load(${publicPath} + "/@vite/client"); });`,
-      });
-    });
+    const modules = {
+      "/@vite/client": `window.loaded = ["client"];`,
+      "/@react-refresh": `
+        window.loaded.push("react-refresh");
+        export default { injectIntoGlobalHook(window) { window.hooked = true; } };
+      `,
+      "/src/main.tsx": `
+        window.loaded.push(window.__vite_plugin_react_preamble_installed__ ? "app after the preamble" : "app");
+        export const mount = async () => "mounted";
+      `,
+    };
 
-    it("installs the React refresh preamble in the sandbox before the app loads", () => {
-      const [, preamble] = scripts(serveHtml(html, { sandbox: true }));
-      expect(preamble.type).toBeUndefined();
-      expect(preamble.text).toContain(
-        `window.__QIANKUN_LITE_SANDBOX_RUNNER__.enqueue(function () {
-        return window.__QIANKUN_LITE_SANDBOX_RUNNER__.load(${publicPath} + "/@react-refresh")`,
+    it("runs the Vite client, the React refresh preamble and the app in the sandbox, in that order", async () => {
+      const { proxy, fetch, nativeImport, nativeGlobal } = await runInQiankun(
+        serveHtml(devHtml(), { sandbox: true }) as string,
+        { modules },
       );
-      expect(preamble.text).toContain(
-        "window.__vite_plugin_react_preamble_installed__ = true;",
+
+      expect(await mount(proxy)).toBe("mounted");
+      expect(proxy.loaded).toEqual([
+        "client",
+        "react-refresh",
+        "app after the preamble",
+      ]);
+      expect(proxy.hooked).toBe(true);
+      expect(fetch).toHaveBeenCalledWith(
+        `${subAppUrl}/@qiankun-lite/sandbox-runner?url=%2F%40vite%2Fclient`,
       );
+      expect(nativeImport).not.toHaveBeenCalled();
+      expect(nativeGlobal).not.toHaveProperty("loaded");
     });
   });
 

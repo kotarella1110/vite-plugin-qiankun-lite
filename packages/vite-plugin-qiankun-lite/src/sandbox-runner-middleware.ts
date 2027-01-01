@@ -32,7 +32,9 @@ export function createSandboxRunnerMiddleware(
       return res.end();
     }
     const url = new URLSearchParams(req.url.slice(endpoint.length)).get("url");
-    if (!url?.startsWith(base)) {
+    // Vite refuses request URLs with a fragment, which the inner URL could
+    // otherwise carry encoded.
+    if (!url?.startsWith(base) || url.includes("#")) {
       res.statusCode = 400;
       return res.end();
     }
@@ -61,7 +63,10 @@ export function createSandboxRunnerMiddleware(
         runnable = {
           source: result.code,
           code: transformed
-            ? withInlineSourceMap(transformed.code, transformed.map)
+            ? withInlineSourceMap(
+                transformed.code,
+                transformed.map && withRunnerWrapperLine(transformed.map),
+              )
             : result.code,
         };
         runnableModules.set(transformRequestUrl, runnable);
@@ -100,11 +105,16 @@ export function toTransformRequestUrl(url: string) {
   return normalized.startsWith("/@id/") ? normalized.slice(5) : normalized;
 }
 
+// The sandbox runner evaluates a module after a line of its own.
+export function withRunnerWrapperLine<T extends { mappings: string }>(map: T) {
+  return Object.assign(map, { mappings: `;${map.mappings}` });
+}
+
 // Kept apart from "=" so that tools reading this file do not take it for the
 // file's own source map comment.
 const sourceMappingUrlComment = "//# sourceMappingURL";
 
-function withInlineSourceMap(code: string, map: unknown) {
+function withInlineSourceMap(code: string, map: object | null) {
   if (!map) return code;
   const withoutSourceMap = code.replace(
     /\n\/\/# sourceMappingURL=[^\n]*\s*$/,

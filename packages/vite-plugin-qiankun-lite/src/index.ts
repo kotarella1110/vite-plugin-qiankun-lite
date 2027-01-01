@@ -12,10 +12,20 @@ import {
   replaceElement,
   withoutAttrs,
 } from "./html";
+import {
+  exposeLifecycles,
+  installReactRefresh,
+  installReactRefreshInSandbox,
+  loadInSandbox,
+  reactRefreshPreamblesKey,
+  sandboxRunnerKey,
+  toScriptUrlExpression,
+} from "./html-scripts";
 import { createSandboxRunner } from "./sandbox-runner";
 import {
   createSandboxRunnerMiddleware,
   sandboxRunnerEndpoint,
+  withRunnerWrapperLine,
 } from "./sandbox-runner-middleware";
 
 type Options = {
@@ -32,7 +42,9 @@ export default function viteQiankun(opts: Options): PluginOption {
   let config: ResolvedConfig;
   const qiankunWindow = `__QIANKUN_WINDOW__["${opts.name}"]`;
   let publicPath = `(${qiankunWindow}.__INJECTED_PUBLIC_PATH_BY_QIANKUN__ || "")`;
-  const sandboxRunner = `window.${sandboxRunnerKey}`;
+  // Named after the app, because the main app may turn qiankun's sandbox off,
+  // and sub apps would then share the window.
+  const sandboxRunnerExpression = `window[${JSON.stringify(`${sandboxRunnerKey}:${opts.name}`)}]`;
   return [
     {
       name: "qiankun:remain-exports",
@@ -84,9 +96,9 @@ export default function viteQiankun(opts: Options): PluginOption {
                   edits.push(
                     replaceElement(
                       viteClient,
-                      withoutAttrs(viteClient.attrs, "src", "type"),
+                      withoutAttrs(viteClient.attrs, "src"),
                       opts.sandbox
-                        ? `${loadInSandbox(viteClientUrl, sandboxRunner)};`
+                        ? `${loadInSandbox(viteClientUrl, sandboxRunnerExpression)};`
                         : `import(${viteClientUrl})`,
                     ),
                   );
@@ -95,11 +107,11 @@ export default function viteQiankun(opts: Options): PluginOption {
                   edits.push(
                     replaceElement(
                       preamble,
-                      withoutAttrs(preamble.attrs, "type"),
+                      preamble.attrs,
                       opts.sandbox
                         ? installReactRefreshInSandbox(
                             reactRefreshUrl,
-                            sandboxRunner,
+                            sandboxRunnerExpression,
                           )
                         : installReactRefresh(reactRefreshUrl, opts.name),
                     ),
@@ -192,7 +204,7 @@ export default function viteQiankun(opts: Options): PluginOption {
             if (!result) continue;
             chunk.code = result.code;
             if (chunk.map && result.map) {
-              chunk.map = Object.assign(chunk.map, result.map);
+              Object.assign(chunk.map, withRunnerWrapperLine(result.map));
             }
           }
         },
@@ -229,13 +241,17 @@ export default function viteQiankun(opts: Options): PluginOption {
         `;
           const scripts = findElements(html, "script");
           const edits: HtmlEdit[] = [];
+          // The rewritten scripts stay module scripts, so that
+          // import-html-entry skips them in browsers without module support,
+          // which run @vitejs/plugin-legacy's nomodule scripts instead. In the
+          // head, only the entry Vite builds has crossorigin; the Vite client
+          // is there in dev, and is left to the dev server's middleware.
           const moduleTags = scripts.filter(
             (script) =>
               script.attrs.src !== undefined &&
-              ((script.ancestorTagNames.includes("body") &&
-                script.attrs.type === "module") ||
-                (script.ancestorTagNames.includes("head") &&
-                  script.attrs.crossorigin === "")),
+              script.attrs.type === "module" &&
+              (script.ancestorTagNames.includes("body") ||
+                script.attrs.crossorigin === ""),
           );
           const urlExpressions = moduleTags.map((script) =>
             toScriptUrlExpression(script.attrs.src!, publicPath),
@@ -251,16 +267,19 @@ export default function viteQiankun(opts: Options): PluginOption {
             // Run by qiankun like any other inline script, so `window` is the
             // sandbox's proxy here.
             headPrefix += `
-    <script>
-      window.${sandboxRunnerKey} = (${createSandboxRunner.toString()})(${runnerOptions});
+    <script type="module">
+      ${sandboxRunnerExpression} = (${createSandboxRunner.toString()})(${runnerOptions});
     </script>
         `;
             moduleTags.forEach((script, index) => {
-              const load = loadInSandbox(urlExpressions[index], sandboxRunner);
+              const load = loadInSandbox(
+                urlExpressions[index],
+                sandboxRunnerExpression,
+              );
               edits.push(
                 replaceElement(
                   script,
-                  withoutAttrs(script.attrs, "src", "type"),
+                  withoutAttrs(script.attrs, "src"),
                   index < moduleTags.length - 1
                     ? `${load};`
                     : exposeLifecycles(load, opts.name),
@@ -278,7 +297,7 @@ export default function viteQiankun(opts: Options): PluginOption {
               edits.push(
                 replaceElement(
                   script,
-                  withoutAttrs(script.attrs, "src", "type"),
+                  withoutAttrs(script.attrs, "src"),
                   index < moduleTags.length - 1
                     ? `import(${urlExpressions[index]})`
                     : exposeLifecycles(
@@ -290,16 +309,18 @@ export default function viteQiankun(opts: Options): PluginOption {
                 ),
               );
             });
-          } else {
-            // @vitejs/plugin-legacy with renderModernChunks: false emits no
-            // module script, so the lifecycles are taken from the SystemJS
-            // entry instead.
-            const legacyEntry = scripts.find(
-              (script) =>
-                script.attrs.id === "vite-legacy-entry" &&
-                script.attrs["data-src"] !== undefined,
-            );
-            if (!legacyEntry) return;
+          }
+
+          // Browsers without module support, and every browser when
+          // @vitejs/plugin-legacy's renderModernChunks is false, take the
+          // lifecycles from the SystemJS entry instead.
+          const legacyEntry = scripts.find(
+            (script) =>
+              script.attrs.id === "vite-legacy-entry" &&
+              script.attrs["data-src"] !== undefined,
+          );
+          if (entryUrl === undefined && !legacyEntry) return;
+          if (legacyEntry) {
             edits.push(
               replaceElement(
                 legacyEntry,
@@ -324,82 +345,8 @@ export default function viteQiankun(opts: Options): PluginOption {
   ];
 }
 
-function loadInSandbox(urlExpression: string, sandboxRunner: string) {
-  return `${sandboxRunner}.enqueue(function () { return ${sandboxRunner}.load(${urlExpression}); })`;
-}
-
-function installReactRefreshInSandbox(
-  reactRefreshUrlExpression: string,
-  sandboxRunner: string,
-) {
-  return `
-      ${sandboxRunner}.enqueue(function () {
-        return ${sandboxRunner}.load(${reactRefreshUrlExpression}).then(function (module) {
-          module.default.injectIntoGlobalHook(window);
-          window.$RefreshReg$ = function () {};
-          window.$RefreshSig$ = function () { return function (type) { return type; }; };
-          window.__vite_plugin_react_preamble_installed__ = true;
-        });
-      });
-  `;
-}
-
-function toScriptUrlExpression(scriptSrc: string, publicPath: string) {
-  // If scriptSrc is already a full URL (not just a path), don't add a prefix; otherwise add the prefix.
-  let prefix = `""`;
-  try {
-    const url = new URL(scriptSrc.replace(/^\/\//, "http://"));
-    if (!url.protocol || !url.host) {
-      throw new Error("");
-    }
-  } catch {
-    prefix = publicPath;
-  }
-  return `${prefix} + ${JSON.stringify(scriptSrc)}`;
-}
-
-function exposeLifecycles(importExpression: string, appName: string) {
-  return `
-      (function () {
-        var lifecycleNames = ["bootstrap", "mount", "unmount", "update"];
-        var resolveLifecycleHooks = {};
-        window["${appName}"] = {};
-        lifecycleNames.forEach(function (lifecycleName) {
-          var lifecycleHookPromise = new Promise(function (resolve) {
-            resolveLifecycleHooks[lifecycleName] = resolve;
-          });
-          window["${appName}"][lifecycleName] = function () {
-            var args = arguments;
-            return lifecycleHookPromise.then(function (lifecycleHook) {
-              return lifecycleHook.apply(null, args);
-            });
-          };
-        });
-        ${importExpression}.then(function (lifecycleHooks) {
-          lifecycleNames.forEach(function (lifecycleName) {
-            resolveLifecycleHooks[lifecycleName](lifecycleHooks[lifecycleName]);
-          });
-        });
-      })();
-    `;
-}
-
-function installReactRefresh(reactRefreshImportPath: string, appName: string) {
-  return `
-      ((window) => {
-        window.${reactRefreshPreamblesKey} = window.${reactRefreshPreamblesKey} || {};
-        window.${reactRefreshPreamblesKey}["${appName}"] = import(${reactRefreshImportPath}).then(({ default: RefreshRuntime }) => {
-          RefreshRuntime.injectIntoGlobalHook(window);
-          window.$RefreshReg$ = () => {};
-          window.$RefreshSig$ = () => (type) => type;
-          window.__vite_plugin_react_preamble_installed__ = true;
-        });
-      })(new Function("return this")());
-  `;
-}
-
 function isJavaScriptModule(filepath: string) {
-  return [/\.[jt]sx?$/, /\.(c|m)?js?$/, /\.vue$/, /\.svelte$/].some((re) =>
+  return [/\.[cm]?[jt]sx?$/, /\.vue$/, /\.svelte$/].some((re) =>
     re.test(filepath),
   );
 }
@@ -418,6 +365,3 @@ function patchViteClientStyleInsertion(code: string) {
     "document.head.insertBefore(style, lastInsertedStyle.nextSibling)",
   );
 }
-
-const reactRefreshPreamblesKey = "__QIANKUN_LITE_REACT_REFRESH_PREAMBLES__";
-const sandboxRunnerKey = "__QIANKUN_LITE_SANDBOX_RUNNER__";

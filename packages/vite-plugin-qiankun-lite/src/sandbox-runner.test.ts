@@ -1,3 +1,4 @@
+import { createContext, runInContext } from "node:vm";
 import { moduleRunnerTransform } from "vite";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createSandboxRunner } from "./sandbox-runner";
@@ -136,6 +137,110 @@ describe("createSandboxRunner", () => {
     const exports = await createRunner().load("/main.js");
 
     expect(exports.values).toEqual(["c", "b"]);
+  });
+
+  it("evaluates a cycle in the order of its imports and keeps its bindings live", async () => {
+    await serve({
+      "/main.js": `
+        import { order, count, increment } from "./a.js";
+        increment();
+        export const result = { order, count: () => count };
+      `,
+      "/a.js": `
+        import "./b.js";
+        export const order = globalThis.order ??= [];
+        order.push("a");
+        export let count = 0;
+        export const increment = () => { count += 1; };
+      `,
+      "/b.js": `
+        import { increment } from "./a.js";
+        (globalThis.order ??= []).push("b");
+        export const incrementFromB = () => increment();
+      `,
+    });
+
+    const { result } = (await createRunner().load("/main.js")) as {
+      result: { order: string[]; count: () => number };
+    };
+
+    expect(result.order).toEqual(["b", "a"]);
+    expect(result.count()).toBe(1);
+  });
+
+  it("does not take modules imported at the same time for a cycle", async () => {
+    await serve({
+      "/main.js": `
+        const [a, b] = await Promise.all([import("./a.js"), import("./b.js")]);
+        export const values = [a.value, b.value];
+      `,
+      "/a.js": `import { shared } from "./shared.js"; export const value = shared + "a";`,
+      "/b.js": `import { shared } from "./shared.js"; export const value = shared + "b";`,
+      "/shared.js": `await Promise.resolve(); export const shared = "shared-";`,
+    });
+
+    const exports = await createRunner().load("/main.js");
+
+    expect(exports.values).toEqual(["shared-a", "shared-b"]);
+  });
+
+  it("rejects with the error a module throws, and can evaluate it again", async () => {
+    await serve({
+      "/main.js": `
+        globalThis.attempts = (globalThis.attempts ?? 0) + 1;
+        if (globalThis.attempts === 1) throw new Error("first attempt");
+        export const attempts = globalThis.attempts;
+      `,
+    });
+    const runner = createRunner();
+
+    await expect(runner.load("/main.js")).rejects.toThrow("first attempt");
+    await expect(runner.load("/main.js")).resolves.toMatchObject({
+      attempts: 2,
+    });
+  });
+
+  it("rejects with a syntax error", async () => {
+    const fetch = vi.fn(async () => new Response("const = ;"));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("location", { href: `${origin}/` });
+
+    await expect(createRunner().load("/main.js")).rejects.toThrow(SyntaxError);
+  });
+
+  it("rejects when the network fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    vi.stubGlobal("location", { href: `${origin}/` });
+
+    await expect(createRunner().load("/main.js")).rejects.toThrow(
+      "Failed to fetch",
+    );
+  });
+
+  it("references nothing outside its own body", async () => {
+    const fetch = await serve({ "/main.js": `export const ok = true;` });
+    const context = createContext({
+      fetch,
+      URL,
+      location: { href: `${origin}/` },
+    });
+    const createInContext = runInContext(
+      `(${createSandboxRunner.toString()})`,
+      context,
+    ) as typeof createSandboxRunner;
+
+    const exports = await createInContext({
+      sandbox: {},
+      entryUrl: "/main.js",
+      devServerEndpoint: null,
+    }).load("/main.js");
+
+    expect(exports.ok).toBe(true);
   });
 
   it("fetches modules through the dev server's endpoint", async () => {
