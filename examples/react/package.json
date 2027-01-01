@@ -19,6 +19,7 @@
     "@types/react": "^18.2.56",
     "@types/react-dom": "^18.2.19",
     "@vitejs/plugin-react": "^6.4.0",
+    "sandbox-probe-dependency": "file:../../e2e/fixtures/sandbox-probe-dependency",
     "vite": "^8.4.6",
     "vite-plugin-qiankun-lite": "workspace:*"
   }

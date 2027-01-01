@@ -1,19 +1,25 @@
-import { runInNewContext } from "node:vm";
+import { createContext, runInContext, runInNewContext } from "node:vm";
 import { parse } from "acorn";
 import { load } from "cheerio";
-import type { Plugin, ResolvedConfig } from "vite";
+import { moduleRunnerTransform, type Plugin, type ResolvedConfig } from "vite";
 import { describe, expect, it, vi } from "vite-plus/test";
 import viteQiankun from ".";
 
-const transformIndexHtml = (html: string) => {
-  const plugins = viteQiankun({ name: "sub-app" }) as Plugin[];
+const transformIndexHtml = (
+  html: string,
+  {
+    sandbox = false,
+    command = "build",
+  }: { sandbox?: boolean; command?: ResolvedConfig["command"] } = {},
+) => {
+  const plugins = viteQiankun({ name: "sub-app", sandbox }) as Plugin[];
   const htmlTransform = plugins.find(
     (plugin) => plugin.name === "qiankun:html-transform",
   ) as unknown as {
     configResolved: (config: ResolvedConfig) => void;
     transformIndexHtml: { handler: (html: string) => string | undefined };
   };
-  htmlTransform.configResolved({ base: "/" } as ResolvedConfig);
+  htmlTransform.configResolved({ base: "/", command } as ResolvedConfig);
   return htmlTransform.transformIndexHtml.handler(html);
 };
 
@@ -48,6 +54,83 @@ describe("qiankun:html-transform", () => {
       );
       expect(lifecycleScripts).toHaveLength(1);
       expect(lifecycleScripts[0]).toContain('"/assets/index.js"');
+    });
+  });
+
+  describe("with a module entry and the sandbox", () => {
+    const html = `<!doctype html><html><head>
+      <script type="module" crossorigin src="/assets/vendor.js"></script>
+      <script type="module" crossorigin src="/assets/index.js"></script>
+    </head><body></body></html>`;
+
+    // Runs the inline scripts the way import-html-entry does, inside
+    // with(proxy), with a plain object standing in for qiankun's proxy.
+    const runInQiankun = async (
+      transformedHtml: string,
+      modules: Record<string, string>,
+    ) => {
+      const runnableModules = new Map<string, string>();
+      for (const [url, code] of Object.entries(modules)) {
+        const result = await moduleRunnerTransform(code, null, url, code);
+        runnableModules.set(url, result!.code);
+      }
+      const fetch = vi.fn(
+        async (url: string) => new Response(runnableModules.get(url)),
+      );
+      const proxy: Record<string, any> = {
+        order: [],
+        __INJECTED_PUBLIC_PATH_BY_QIANKUN__: "http://sub.app/",
+      };
+      const context = createContext({
+        fetch,
+        URL,
+        location: { href: "http://main.app/" },
+        proxy,
+      });
+      for (const script of inlineScripts(transformedHtml)) {
+        runInContext(
+          `(function (window, self, globalThis) { with (window) { ${script} } })(proxy, proxy, proxy);`,
+          context,
+        );
+      }
+      return { proxy, fetch };
+    };
+
+    it("runs the module scripts in order in the sandbox and exposes the entry's lifecycles", async () => {
+      const { proxy, fetch } = await runInQiankun(
+        transformIndexHtml(html, { sandbox: true }) ?? "",
+        {
+          "http://sub.app/assets/vendor.js": `window.order.push("vendor");`,
+          "http://sub.app/assets/index.js": `
+            window.order.push("index");
+            export async function mount(props) { return "mounted " + props.name; }
+          `,
+        },
+      );
+
+      expect(await proxy["sub-app"].mount({ name: "sub-app" })).toBe(
+        "mounted sub-app",
+      );
+      expect(proxy.order).toEqual(["vendor", "index"]);
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        "http://sub.app/assets/vendor.js",
+        "http://sub.app/assets/index.js",
+      ]);
+    });
+
+    it("does not import the module scripts natively", () => {
+      const $ = load(transformIndexHtml(html, { sandbox: true }) ?? "");
+      expect($("script[type=module], script[src]")).toHaveLength(0);
+      expect($.html()).not.toContain("import(");
+    });
+
+    it("fetches the modules through the dev server in dev", () => {
+      expect(
+        transformIndexHtml(html, { sandbox: true, command: "serve" }),
+      ).toContain('devServerEndpoint: "/@qiankun-lite/sandbox-runner" })');
+      expect(transformIndexHtml(html, { sandbox: true })).toContain(
+        "devServerEndpoint: null })",
+      );
     });
   });
 

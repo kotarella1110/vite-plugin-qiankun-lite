@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { name } from "../package.json";
 import App from "./App.tsx";
 import "./index.css";
+import { runSandboxProbe } from "./sandbox-probe.ts";
 
 let root: ReactDOM.Root;
 
@@ -31,6 +32,10 @@ export async function bootstrap() {
 export async function mount(props: any) {
   console.log(`${name} mount`, props);
   render(props);
+  props.container.setAttribute(
+    "data-sandbox-probe",
+    JSON.stringify(await runSandboxProbe()),
+  );
 }
 
 export async function unmount(props: any) {
