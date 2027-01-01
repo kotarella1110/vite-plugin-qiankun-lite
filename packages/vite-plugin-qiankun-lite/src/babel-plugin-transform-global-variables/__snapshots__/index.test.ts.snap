@@ -315,3 +315,30 @@ test?.window;
 test?.window;
 
 `;
+
+exports[`unknown plugin > 13. renamed import statement snapshot > 13. renamed import statement snapshot 1`] = `
+
+
+import { window as window$1, getComputedStyle as getComputedStyle$1 } from "test";
+import { getComputedStyle } from "test";
+window$1;
+getComputedStyle$1;
+getComputedStyle;
+window;
+self.getComputedStyle;
+      
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {
+  window as window$1,
+  getComputedStyle as getComputedStyle$1,
+} from "test";
+import { getComputedStyle } from "test";
+window$1;
+getComputedStyle$1;
+getComputedStyle;
+__TEST__.window;
+__TEST__.window.self.getComputedStyle;
+
+`;
