@@ -30,6 +30,10 @@ test.describe("integration tests for micro frontend", () => {
       !process.env.VITE_SANDBOX,
       "sub app styles are added to the document head without the sandbox",
     );
+    test.skip(
+      process.env.E2E_MODE === "preview",
+      "built sub apps load their styles with link elements",
+    );
     const subAppStyles = page.locator("#sub-app style[data-vite-dev-id]");
     await page.goto("/react");
     await expect(

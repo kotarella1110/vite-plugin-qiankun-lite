@@ -19,14 +19,16 @@ jobs:
       - uses: ./.github/composite-actions/setup-vp
       - run: vp run test
   e2e-test:
-    name: "e2e-test (vite: ${{ matrix.vite }}, sandbox: ${{ matrix.sandbox }})"
+    name: "e2e-test (vite: ${{ matrix.vite }}, mode: ${{ matrix.mode }}, sandbox: ${{ matrix.sandbox }})"
     runs-on: ubuntu-latest
     strategy:
       matrix:
         vite: [vite, vite-plus]
+        mode: [dev, preview]
         sandbox: [true, false]
     env:
       E2E_VITE: ${{ matrix.vite }}
+      E2E_MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/composite-actions/setup-vp

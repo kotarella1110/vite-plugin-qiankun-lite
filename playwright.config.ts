@@ -1,7 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const devScript =
-  process.env.E2E_VITE === "vite-plus" ? "dev:vite-plus" : "dev";
+const scriptSuffix = process.env.E2E_VITE === "vite-plus" ? ":vite-plus" : "";
+const serveApp = (app: string) =>
+  process.env.E2E_MODE === "preview"
+    ? `vp run --filter ${app} build${scriptSuffix} && vp run --filter ${app} preview${scriptSuffix}`
+    : `vp run --filter ${app} dev${scriptSuffix}`;
 
 /**
  * Read environment variables from file.
@@ -74,23 +77,27 @@ export default defineConfig({
   /* Run your local dev server before starting the tests */
   webServer: [
     {
-      command: `vp run --filter main-app ${devScript}`,
+      command: serveApp("main-app"),
       url: "http://localhost:8000",
+      timeout: 180_000,
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `vp run --filter react-app ${devScript}`,
+      command: serveApp("react-app"),
       url: "http://localhost:8001",
+      timeout: 180_000,
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `vp run --filter vue-app ${devScript}`,
+      command: serveApp("vue-app"),
       url: "http://localhost:8002",
+      timeout: 180_000,
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `vp run --filter svelte-app ${devScript}`,
+      command: serveApp("svelte-app"),
       url: "http://localhost:8003",
+      timeout: 180_000,
       reuseExistingServer: !process.env.CI,
     },
   ],
