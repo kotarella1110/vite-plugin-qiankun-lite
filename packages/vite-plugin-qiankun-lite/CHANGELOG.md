@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.5.2
+
+### Patch Changes
+
+- [#55](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/55) [`1481b48`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/1481b48fd7791d91cf1cf84470c05c608321d644) Thanks [@kotarella1110](https://github.com/kotarella1110)! - chore: Ship separate type declarations for ESM (`dist/index.d.mts`) and CommonJS (`dist/index.d.cts`), declared with `types` conditions in `exports`; `dist/index.d.ts` is no longer included
+
 ## 1.5.1
 
 ### Patch Changes
