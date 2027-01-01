@@ -1,6 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const scriptSuffix = process.env.E2E_VITE === "vite-plus" ? ":vite-plus" : "";
+// A dev server left running on the same port would otherwise be tested
+// instead of the build.
+const reuseExistingServer =
+  !process.env.CI && process.env.E2E_MODE !== "preview";
 const serveApp = (app: string) =>
   process.env.E2E_MODE === "preview"
     ? `vp run --filter ${app} build${scriptSuffix} && vp run --filter ${app} preview${scriptSuffix}`
@@ -80,25 +84,25 @@ export default defineConfig({
       command: serveApp("main-app"),
       url: "http://localhost:8000",
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer,
     },
     {
       command: serveApp("react-app"),
       url: "http://localhost:8001",
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer,
     },
     {
       command: serveApp("vue-app"),
       url: "http://localhost:8002",
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer,
     },
     {
       command: serveApp("svelte-app"),
       url: "http://localhost:8003",
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer,
     },
   ],
 });

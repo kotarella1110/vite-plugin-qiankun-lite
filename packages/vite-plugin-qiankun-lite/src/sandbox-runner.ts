@@ -129,12 +129,12 @@ export function createSandboxRunner({
       promise: fetchSource(url)
         .then((code) => {
           // The same wrapper import-html-entry uses for classic scripts, so
-          // the module sees qiankun's sandbox as its global scope. It is kept
-          // on the module's first line so that its source map lines match;
-          // only the columns of that first line are off.
+          // the module sees qiankun's sandbox as its global scope. It takes
+          // a line of its own, which the source maps of the modules leave
+          // empty, so that the columns of the module's first line match too.
           // oxlint-disable-next-line no-eval -- `with` is only allowed in code evaluated as a classic script.
           const factory = (0, eval)(
-            "(function (window, self, globalThis) { with (window) { return async function (__vite_ssr_exports__, __vite_ssr_import_meta__, __vite_ssr_import__, __vite_ssr_dynamic_import__, __vite_ssr_exportAll__, __vite_ssr_exportName__) { 'use strict';" +
+            "(function (window, self, globalThis) { with (window) { return async function (__vite_ssr_exports__, __vite_ssr_import_meta__, __vite_ssr_import__, __vite_ssr_dynamic_import__, __vite_ssr_exportAll__, __vite_ssr_exportName__) { 'use strict';\n" +
               code +
               "\n}; } })\n//# sourceURL=" +
               url,

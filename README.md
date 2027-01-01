@@ -62,6 +62,10 @@ The sandbox shares these limits with qiankun's sandbox for classic scripts:
 - Modules served from another origin than the sub application's entry, and web workers, are loaded by the browser and run outside the sandbox.
 - It isolates globals, and is not a security boundary.
 
+In dev, each sub application instance runs its own Vite client. An app started again and again with `loadMicroApp` therefore opens a new HMR connection each time; apps registered with `registerMicroApps` are loaded once.
+
+With [`@vitejs/plugin-legacy`](https://www.npmjs.com/package/@vitejs/plugin-legacy), browsers without module support skip the modern chunks and take the lifecycles from the legacy entry, whose SystemJS chunks qiankun already runs in its sandbox.
+
 The main application must keep qiankun's `sandbox` option enabled, which is the default. The modules are evaluated with `eval`, so a Content Security Policy must allow `'unsafe-eval'`, as qiankun already requires for classic scripts.
 
 ## Comparison with vite-plugin-qiankun

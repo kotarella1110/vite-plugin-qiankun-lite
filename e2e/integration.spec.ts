@@ -1,9 +1,12 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 const sandboxProbeResults = {
   window: "written through window",
   globalThis: "written through globalThis",
   self: "written through self",
+  defineProperty: "defined on window",
   dependency: "written by a dependency",
   lazyChunk: "written by a lazy chunk",
   lazyChunkCss: true,
@@ -58,11 +61,47 @@ test.describe("integration tests for micro frontend", () => {
           "__SANDBOX_PROBE_WINDOW__",
           "__SANDBOX_PROBE_GLOBAL_THIS__",
           "__SANDBOX_PROBE_SELF__",
+          "__SANDBOX_PROBE_DEFINE_PROPERTY__",
           "__SANDBOX_PROBE_DEPENDENCY__",
           "__SANDBOX_PROBE_LAZY_CHUNK__",
         ].filter((name) => name in window),
       ),
     ).toEqual([]);
+  });
+
+  test("should update a sub app with HMR and keep its state", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(process.env.E2E_MODE === "preview", "built sub apps have no HMR");
+    test.skip(
+      browserName !== "chromium",
+      "edits a source file the other browsers' tests load at the same time",
+    );
+    const appFile = resolve("examples/react/src/App.tsx");
+    const source = await readFile(appFile, "utf8");
+    await page.goto("/react");
+    await page.getByRole("button", { name: "count is 0" }).click();
+    await page.evaluate(() => {
+      (window as { beforeHmr?: boolean }).beforeHmr = true;
+    });
+    try {
+      await writeFile(
+        appFile,
+        source.replace("save to test HMR", "save to test HMR, updated"),
+      );
+      await expect(page.getByText("save to test HMR, updated")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "count is 1" }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => (window as { beforeHmr?: boolean }).beforeHmr,
+        ),
+      ).toBe(true);
+    } finally {
+      await writeFile(appFile, source);
+    }
   });
 
   test("should keep sub app styles after remounting", async ({ page }) => {
