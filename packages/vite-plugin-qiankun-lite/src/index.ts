@@ -179,12 +179,18 @@ export default function viteQiankun(opts: Options): PluginOption {
           )}, "")`;
         }
       },
-      transformIndexHtml(html: string) {
-        const $ = load(html);
+      transformIndexHtml: {
+        // @vitejs/plugin-legacy removes the module script when
+        // renderModernChunks is false, which it cannot do once the script
+        // has been rewritten, so this must run after it whatever the plugin
+        // order is.
+        order: "post",
+        handler(html: string) {
+          const $ = load(html);
 
-        // Written in ES5 because a legacy-only build must run in browsers
-        // that only support ES5.
-        $("head").prepend(`
+          // Written in ES5 because a legacy-only build must run in browsers
+          // that only support ES5.
+          $("head").prepend(`
     <script>
       (function () {
         var nativeGlobal = Function("return this")();
@@ -194,32 +200,36 @@ export default function viteQiankun(opts: Options): PluginOption {
     </script>
         `);
 
-        const moduleTags = $(
-          'body script[src][type=module], head script[src][crossorigin=""]',
-        );
-        if (moduleTags.length) {
-          moduleTags.each(
-            (_, moduleTag) =>
-              void moduleScriptToGeneralScript($(moduleTag), publicPath),
+          const moduleTags = $(
+            'body script[src][type=module], head script[src][crossorigin=""]',
           );
-          const script$ = moduleTags.last();
-          exposeLifecycles(script$, script$.html() ?? "", opts.name);
-          return $.html();
-        }
+          if (moduleTags.length) {
+            moduleTags.each(
+              (_, moduleTag) =>
+                void moduleScriptToGeneralScript($(moduleTag), publicPath),
+            );
+            const script$ = moduleTags.last();
+            exposeLifecycles(script$, script$.html() ?? "", opts.name);
+            return $.html();
+          }
 
-        // @vitejs/plugin-legacy with renderModernChunks: false emits no module
-        // script, so the lifecycles are taken from the SystemJS entry instead.
-        const legacyEntry$ = $("script#vite-legacy-entry[data-src]");
-        const legacyEntrySrc = legacyEntry$.attr("data-src");
-        if (!legacyEntrySrc) {
-          return;
-        }
-        exposeLifecycles(
-          legacyEntry$,
-          `System.import(${toScriptUrlExpression(legacyEntrySrc, publicPath)})`,
-          opts.name,
-        );
-        return $.html();
+          // @vitejs/plugin-legacy with renderModernChunks: false emits no module
+          // script, so the lifecycles are taken from the SystemJS entry instead.
+          const legacyEntry$ = $("script#vite-legacy-entry[data-src]");
+          const legacyEntrySrc = legacyEntry$.attr("data-src");
+          if (!legacyEntrySrc) {
+            return;
+          }
+          exposeLifecycles(
+            legacyEntry$,
+            `System.import(${toScriptUrlExpression(
+              legacyEntrySrc,
+              publicPath,
+            )})`,
+            opts.name,
+          );
+          return $.html();
+        },
       },
     },
   ];

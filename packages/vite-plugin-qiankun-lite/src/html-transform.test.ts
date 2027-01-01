@@ -11,10 +11,10 @@ const transformIndexHtml = (html: string) => {
     (plugin) => plugin.name === "qiankun:html-transform",
   ) as unknown as {
     configResolved: (config: ResolvedConfig) => void;
-    transformIndexHtml: (html: string) => string | undefined;
+    transformIndexHtml: { handler: (html: string) => string | undefined };
   };
   htmlTransform.configResolved({ base: "/" } as ResolvedConfig);
-  return htmlTransform.transformIndexHtml(html);
+  return htmlTransform.transformIndexHtml.handler(html);
 };
 
 const publicPath =
