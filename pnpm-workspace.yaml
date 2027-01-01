@@ -4,6 +4,8 @@ packages:
 
 allowBuilds:
   esbuild: true
-  "@biomejs/biome": false
   core-js: false
   svelte-preprocess: false
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vite-plus: 1.12.0

@@ -1,13 +1,14 @@
 {
   "name": "svelte-app",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --port 8003",
     "build": "vite build",
     "preview": "vite preview --port 8003",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "dev:vite-plus": "vp dev --port 8003"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
@@ -15,6 +16,7 @@
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "tslib": "^2.6.2",
+    "vite": "^8.4.6",
     "vite-plugin-qiankun-lite": "workspace:*"
   }
 }

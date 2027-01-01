@@ -33,9 +33,7 @@ export default declare<Options>((api, options = {}) => {
       },
       MemberExpression(path, state) {
         const code = state.file.code.substring(
-          // biome-ignore lint/style/noNonNullAssertion: <explanation>
           path.node.start!,
-          // biome-ignore lint/style/noNonNullAssertion: <explanation>
           path.node.end!,
         );
         if (!isReplaceableMemberExpression(path, code, Object.keys(replace)))
@@ -84,7 +82,6 @@ function isReplaceableMemberExpression(
 }
 
 function getDeepestNodePath(path: NodePath<t.MemberExpression>) {
-  // biome-ignore lint/suspicious/noExplicitAny: <explanation>
   let deepestNodePath: any = path;
   while (deepestNodePath.node.object) {
     deepestNodePath = deepestNodePath.get("object");
