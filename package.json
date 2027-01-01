@@ -38,7 +38,7 @@
     "@biomejs/biome": "1.5.3",
     "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.2.0",
-    "@playwright/test": "^1.50.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^20.19.0",
     "fast-glob": "^3.3.2",
     "tsup": "^8.0.2",
