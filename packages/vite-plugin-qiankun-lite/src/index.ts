@@ -63,6 +63,7 @@ export default function viteQiankun(opts: Options): PluginOption {
                     reactRefreshModuleScriptToGeneralScript(
                       moduleScript$,
                       `${publicPath} + "${config.base}@react-refresh"`,
+                      opts.name,
                     );
                   }
                 });
@@ -216,7 +217,18 @@ export default function viteQiankun(opts: Options): PluginOption {
                 void moduleScriptToGeneralScript($(moduleTag), publicPath),
             );
             const script$ = moduleTags.last();
-            exposeLifecycles(script$, script$.html() ?? "", opts.name);
+            const entryImport = script$.html() ?? "";
+            // The React refresh preamble is loaded with a dynamic import in dev,
+            // so it is asynchronous unlike the module script it replaces, and
+            // @vitejs/plugin-react throws when a component is evaluated before it.
+            const reactRefreshPreamble = `(Function("return this")().${reactRefreshPreamblesKey} || {})["${opts.name}"]`;
+            exposeLifecycles(
+              script$,
+              config.command === "serve"
+                ? `Promise.resolve(${reactRefreshPreamble}).then(function () { return ${entryImport}; })`
+                : entryImport,
+              opts.name,
+            );
             return $.html();
           }
 
@@ -302,10 +314,12 @@ function exposeLifecycles(
 function reactRefreshModuleScriptToGeneralScript(
   script$: Cheerio<Element>,
   reactRefreshImportPath: string,
+  appName: string,
 ) {
   script$.removeAttr("type").html(`
       ((window) => {
-        import(${reactRefreshImportPath}).then(({ default: RefreshRuntime }) => {
+        window.${reactRefreshPreamblesKey} = window.${reactRefreshPreamblesKey} || {};
+        window.${reactRefreshPreamblesKey}["${appName}"] = import(${reactRefreshImportPath}).then(({ default: RefreshRuntime }) => {
           RefreshRuntime.injectIntoGlobalHook(window);
           window.$RefreshReg$ = () => {};
           window.$RefreshSig$ = () => (type) => type;
@@ -329,3 +343,5 @@ function patchViteClientStyleInsertion(code: string) {
     "document.head.insertBefore(style, lastInsertedStyle.nextSibling)",
   );
 }
+
+const reactRefreshPreamblesKey = "__QIANKUN_LITE_REACT_REFRESH_PREAMBLES__";
