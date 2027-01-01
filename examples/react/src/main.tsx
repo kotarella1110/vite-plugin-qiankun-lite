@@ -32,10 +32,14 @@ export async function bootstrap() {
 export async function mount(props: any) {
   console.log(`${name} mount`, props);
   render(props);
-  props.container.setAttribute(
-    "data-sandbox-probe",
-    JSON.stringify(await runSandboxProbe()),
-  );
+  // The container is a shadow root with strictStyleIsolation, which has no
+  // attributes.
+  props.container
+    .querySelector("#root")
+    .setAttribute(
+      "data-sandbox-probe",
+      JSON.stringify(await runSandboxProbe(props.container)),
+    );
 }
 
 export async function unmount(props: any) {

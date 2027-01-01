@@ -158,3 +158,82 @@ test.describe("integration tests for micro frontend", () => {
     ).toBeVisible();
   });
 });
+
+const readTheDocsColor = "rgb(136, 136, 136)";
+
+for (const styleIsolation of [
+  "strictStyleIsolation",
+  "experimentalStyleIsolation",
+]) {
+  test.describe(`with qiankun's ${styleIsolation}`, () => {
+    test.skip(
+      !process.env.VITE_SANDBOX,
+      "the Vite client and the preload of lazy chunks add styles outside qiankun's sandbox",
+    );
+    for (const [app, heading] of [
+      ["react", "Vite + React"],
+      ["vue", "Vite + Vue"],
+      ["svelte", "Vite + Svelte"],
+    ]) {
+      test(`should apply the ${app} sub app's styles`, async ({ page }) => {
+        await page.goto(`/${app}?styleIsolation=${styleIsolation}`);
+        await expect(
+          page.getByRole("heading", { name: heading }),
+        ).toBeVisible();
+        await expect(page.locator(".read-the-docs")).toHaveCSS(
+          "color",
+          readTheDocsColor,
+        );
+      });
+    }
+
+    test("should keep the sub app's styles out of the main app", async ({
+      page,
+    }) => {
+      await page.goto(`/react?styleIsolation=${styleIsolation}`);
+      await expect(page.locator(".read-the-docs")).toHaveCSS(
+        "color",
+        readTheDocsColor,
+      );
+      const colorInTheMainApp = await page.evaluate(() => {
+        const element = document.createElement("p");
+        element.className = "read-the-docs";
+        document.body.append(element);
+        const { color } = getComputedStyle(element);
+        element.remove();
+        return color;
+      });
+      expect(colorInTheMainApp).not.toBe(readTheDocsColor);
+    });
+
+    test("should keep the sub app's styles after remounting", async ({
+      page,
+    }) => {
+      await page.goto(`/react?styleIsolation=${styleIsolation}`);
+      await expect(page.locator(".read-the-docs")).toHaveCSS(
+        "color",
+        readTheDocsColor,
+      );
+      await page.getByRole("link", { name: "vue" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Vite + Vue" }),
+      ).toBeVisible();
+      await page.getByRole("link", { name: "react" }).click();
+      await expect(page.locator(".read-the-docs")).toHaveCSS(
+        "color",
+        readTheDocsColor,
+      );
+    });
+
+    test("should apply the styles of lazily loaded chunks", async ({
+      page,
+    }) => {
+      await page.goto(`/react?styleIsolation=${styleIsolation}`);
+      const probe = page.locator("[data-sandbox-probe]");
+      await expect(probe).toHaveCount(1);
+      expect(
+        JSON.parse((await probe.getAttribute("data-sandbox-probe"))!),
+      ).toMatchObject({ lazyChunkCss: true });
+    });
+  });
+}

@@ -6,10 +6,12 @@ export function readLazyChunkGlobal() {
   return window.__SANDBOX_PROBE_LAZY_CHUNK__;
 }
 
-export function isLazyChunkCssApplied() {
+// Checked in the sub app's container, where qiankun's style isolation
+// applies the sub app's styles.
+export function isLazyChunkCssApplied(container: ParentNode) {
   const element = document.createElement("div");
   element.className = "sandbox-probe-lazy-css";
-  document.body.append(element);
+  container.append(element);
   const applied = getComputedStyle(element).order === "7";
   element.remove();
   return applied;
