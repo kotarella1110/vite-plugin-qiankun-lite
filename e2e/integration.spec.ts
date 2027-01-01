@@ -22,6 +22,29 @@ test.describe("integration tests for micro frontend", () => {
     ).toBeVisible();
   });
 
+  test("should keep sub app styles after remounting", async ({ page }) => {
+    test.skip(
+      !process.env.VITE_SANDBOX,
+      "sub app styles are added to the document head without the sandbox",
+    );
+    const subAppStyles = page.locator("#sub-app style[data-vite-dev-id]");
+    await page.goto("/react");
+    await expect(
+      page.getByRole("heading", { name: "Vite + React" }),
+    ).toBeVisible();
+    await expect.poll(() => subAppStyles.count()).toBeGreaterThan(1);
+    const stylesCount = await subAppStyles.count();
+    await page.getByRole("link", { name: "vue" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Vite + Vue" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "react" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Vite + React" }),
+    ).toBeVisible();
+    await expect(subAppStyles).toHaveCount(stylesCount);
+  });
+
   test("should navigation and mount sub apps", async ({ page }) => {
     await page.goto("/");
     await expect(
