@@ -1,3 +1,9 @@
 packages:
   - "packages/*"
   - "examples/*"
+
+allowBuilds:
+  esbuild: true
+  "@biomejs/biome": false
+  core-js: false
+  svelte-preprocess: false
