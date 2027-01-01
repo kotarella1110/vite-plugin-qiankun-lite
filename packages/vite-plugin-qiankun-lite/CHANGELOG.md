@@ -1,5 +1,11 @@
 # vite-plugin-qiankun-lite
 
+## 1.4.0
+
+### Minor Changes
+
+- [#46](https://github.com/kotarella1110/vite-plugin-qiankun-lite/pull/46) [`6564055`](https://github.com/kotarella1110/vite-plugin-qiankun-lite/commit/656405520df0b7cb84423d0337a901cb32945279) Thanks [@kotarella1110](https://github.com/kotarella1110)! - feat: Support `@vitejs/plugin-legacy` with `renderModernChunks: false` by exposing the qiankun lifecycles from the legacy entry
+
 ## 1.3.4
 
 ### Patch Changes
