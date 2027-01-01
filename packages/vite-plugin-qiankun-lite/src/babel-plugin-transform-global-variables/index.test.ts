@@ -170,5 +170,17 @@ pluginTester({
       `,
       snapshot: true,
     },
+    "renamed import statement snapshot": {
+      code: `
+        import { window as window$1, getComputedStyle as getComputedStyle$1 } from "test";
+        import { getComputedStyle } from "test";
+        window$1;
+        getComputedStyle$1;
+        getComputedStyle;
+        window;
+        self.getComputedStyle;
+      `,
+      snapshot: true,
+    },
   },
 });
