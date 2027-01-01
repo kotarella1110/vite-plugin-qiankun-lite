@@ -13,8 +13,13 @@
     "url": "https://github.com/kotarella1110/vite-plugin-qiankun-lite/issues"
   },
   "homepage": "https://github.com/kotarella1110/vite-plugin-qiankun-lite#readme",
-  "engines": {
-    "pnpm": ">=8"
+  "packageManager": "pnpm@12.31.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^26.0.0",
+      "onFail": "download"
+    }
   },
   "scripts": {
     "dev": "turbo dev",
