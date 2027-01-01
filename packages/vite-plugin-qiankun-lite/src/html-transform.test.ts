@@ -1,9 +1,9 @@
 import { createContext, runInContext, runInNewContext } from "node:vm";
 import { parse } from "acorn";
-import { load } from "cheerio";
 import { moduleRunnerTransform, type Plugin, type ResolvedConfig } from "vite";
 import { describe, expect, it, vi } from "vite-plus/test";
 import viteQiankun from ".";
+import { findElements } from "./html";
 
 const transformIndexHtml = (
   html: string,
@@ -26,11 +26,21 @@ const transformIndexHtml = (
 const publicPath =
   '(__QIANKUN_WINDOW__["sub-app"].__INJECTED_PUBLIC_PATH_BY_QIANKUN__ || "").replace(/\\/$/, "")';
 
+const moduleScripts = (html: string) =>
+  findElements(html, "script").filter(
+    (script) =>
+      script.attrs.type === "module" || script.attrs.src !== undefined,
+  );
+
+const legacyEntryOf = (html: string) =>
+  findElements(html, "script").find(
+    (script) => script.attrs.id === "vite-legacy-entry",
+  )!;
+
 const inlineScripts = (html: string) => {
-  const $ = load(html);
-  return $("script:not([src])")
-    .map((_, script) => $(script).text())
-    .get();
+  return findElements(html, "script")
+    .filter((script) => script.attrs.src === undefined)
+    .map((script) => script.text);
 };
 
 describe("qiankun:html-transform", () => {
@@ -41,10 +51,14 @@ describe("qiankun:html-transform", () => {
     </head><body></body></html>`;
 
     it("imports the module scripts from the public path", () => {
-      const $ = load(transformIndexHtml(html) ?? "");
-      expect($("script[type=module], script[src]")).toHaveLength(0);
-      expect($.html()).toContain(`import(${publicPath} + "/assets/vendor.js")`);
-      expect($.html()).toContain(`import(${publicPath} + "/assets/index.js")`);
+      const transformed = transformIndexHtml(html) ?? "";
+      expect(moduleScripts(transformed)).toHaveLength(0);
+      expect(transformed).toContain(
+        `import(${publicPath} + "/assets/vendor.js")`,
+      );
+      expect(transformed).toContain(
+        `import(${publicPath} + "/assets/index.js")`,
+      );
     });
 
     it("exposes the lifecycles of the last module script only", () => {
@@ -119,9 +133,9 @@ describe("qiankun:html-transform", () => {
     });
 
     it("does not import the module scripts natively", () => {
-      const $ = load(transformIndexHtml(html, { sandbox: true }) ?? "");
-      expect($("script[type=module], script[src]")).toHaveLength(0);
-      expect($.html()).not.toContain("import(");
+      const transformed = transformIndexHtml(html, { sandbox: true }) ?? "";
+      expect(moduleScripts(transformed)).toHaveLength(0);
+      expect(transformed).not.toContain("import(");
     });
 
     it("fetches the modules through the dev server in dev", () => {
@@ -142,11 +156,10 @@ describe("qiankun:html-transform", () => {
     </body></html>`;
 
     it("leaves the legacy entry to browsers without module support", () => {
-      const $ = load(transformIndexHtml(html) ?? "");
-      const legacyEntry$ = $("#vite-legacy-entry");
-      expect(legacyEntry$.attr("nomodule")).toBeDefined();
-      expect(legacyEntry$.attr("data-src")).toBe("/assets/index-legacy.js");
-      expect(legacyEntry$.text()).not.toContain("lifecycleNames");
+      const legacyEntry = legacyEntryOf(transformIndexHtml(html) ?? "");
+      expect(legacyEntry.attrs.nomodule).toBeDefined();
+      expect(legacyEntry.attrs["data-src"]).toBe("/assets/index-legacy.js");
+      expect(legacyEntry.text).not.toContain("lifecycleNames");
     });
   });
 
@@ -173,9 +186,7 @@ describe("qiankun:html-transform", () => {
           "sub-app": { __INJECTED_PUBLIC_PATH_BY_QIANKUN__: "http://sub.app/" },
         },
       };
-      const legacyEntry = load(transformIndexHtml(html) ?? "")(
-        "#vite-legacy-entry",
-      ).text();
+      const legacyEntry = legacyEntryOf(transformIndexHtml(html) ?? "").text;
       runInNewContext(legacyEntry, context);
 
       const exposedMount = window["sub-app"].mount as (

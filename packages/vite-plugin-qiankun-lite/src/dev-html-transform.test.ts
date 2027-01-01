@@ -1,7 +1,7 @@
-import { load } from "cheerio";
 import type { Plugin, ResolvedConfig } from "vite";
 import { describe, expect, it } from "vite-plus/test";
 import viteQiankun from ".";
+import { findElements } from "./html";
 
 // Serves html through the middleware that rewrites the HTML the dev server
 // sends, the way Vite's index.html middleware would.
@@ -44,14 +44,11 @@ const publicPath =
   '(__QIANKUN_WINDOW__["sub-app"].__INJECTED_PUBLIC_PATH_BY_QIANKUN__ || "").replace(/\\/$/, "")';
 
 const scripts = (served: string) => {
-  const $ = load(served);
-  return $("script")
-    .map((_, script) => ({
-      type: $(script).attr("type"),
-      src: $(script).attr("src"),
-      text: $(script).text(),
-    }))
-    .get();
+  return findElements(served, "script").map((script) => ({
+    type: script.attrs.type,
+    src: script.attrs.src,
+    text: script.text,
+  }));
 };
 
 describe("qiankun:vite-module-script-transform", () => {

@@ -1,10 +1,17 @@
-import { type Cheerio, type Element, load } from "cheerio";
 import {
   moduleRunnerTransform,
   type PluginOption,
   type ResolvedConfig,
   transformWithOxc,
 } from "vite";
+import {
+  applyEdits,
+  findElements,
+  headContentStart,
+  type HtmlEdit,
+  replaceElement,
+  withoutAttrs,
+} from "./html";
 import { createSandboxRunner } from "./sandbox-runner";
 import {
   createSandboxRunnerMiddleware,
@@ -60,43 +67,45 @@ export default function viteQiankun(opts: Options): PluginOption {
             res.end = (...args: any[]) => {
               let [htmlStr, ...rest] = args;
               if (typeof htmlStr === "string") {
-                const $ = load(htmlStr);
-                const viteClient$ = $(
-                  $(`script[src=${config.base}@vite/client]`).get(0),
+                const scripts = findElements(htmlStr, "script");
+                const viteClient = scripts.find(
+                  (script) => script.attrs.src === `${config.base}@vite/client`,
                 );
-                const reactRefreshModuleScripts$ = $(
-                  "script:not([src])[type=module]",
-                ).filter((_, moduleScript) =>
-                  $(moduleScript)
-                    .text()
-                    .includes(`${config.base}@react-refresh`),
+                const reactRefreshPreambles = scripts.filter(
+                  (script) =>
+                    script.attrs.src === undefined &&
+                    script.attrs.type === "module" &&
+                    script.text.includes(`${config.base}@react-refresh`),
                 );
-                if (opts.sandbox) {
-                  viteClient$.each((_, script) => {
-                    loadInSandbox(
-                      $(script),
-                      `${publicPath} + "${config.base}@vite/client"`,
-                      sandboxRunner,
-                    );
-                  });
-                  reactRefreshModuleScripts$.each((_, script) => {
-                    installReactRefreshInSandbox(
-                      $(script),
-                      `${publicPath} + "${config.base}@react-refresh"`,
-                      sandboxRunner,
-                    );
-                  });
-                } else {
-                  moduleScriptToGeneralScript(viteClient$, publicPath);
-                  reactRefreshModuleScripts$.each((_, script) => {
-                    reactRefreshModuleScriptToGeneralScript(
-                      $(script),
-                      `${publicPath} + "${config.base}@react-refresh"`,
-                      opts.name,
-                    );
-                  });
+                const viteClientUrl = `${publicPath} + "${config.base}@vite/client"`;
+                const reactRefreshUrl = `${publicPath} + "${config.base}@react-refresh"`;
+                const edits: HtmlEdit[] = [];
+                if (viteClient) {
+                  edits.push(
+                    replaceElement(
+                      viteClient,
+                      withoutAttrs(viteClient.attrs, "src", "type"),
+                      opts.sandbox
+                        ? `${loadInSandbox(viteClientUrl, sandboxRunner)};`
+                        : `import(${viteClientUrl})`,
+                    ),
+                  );
                 }
-                htmlStr = $.html();
+                for (const preamble of reactRefreshPreambles) {
+                  edits.push(
+                    replaceElement(
+                      preamble,
+                      withoutAttrs(preamble.attrs, "type"),
+                      opts.sandbox
+                        ? installReactRefreshInSandbox(
+                            reactRefreshUrl,
+                            sandboxRunner,
+                          )
+                        : installReactRefresh(reactRefreshUrl, opts.name),
+                    ),
+                  );
+                }
+                htmlStr = applyEdits(htmlStr, edits);
               }
               return end(htmlStr, ...rest);
             };
@@ -207,11 +216,9 @@ export default function viteQiankun(opts: Options): PluginOption {
         // order is.
         order: "post",
         handler(html: string) {
-          const $ = load(html);
-
           // Written in ES5 because a legacy-only build must run in browsers
           // that only support ES5.
-          $("head").prepend(`
+          let headPrefix = `
     <script>
       (function () {
         var nativeGlobal = Function("return this")();
@@ -219,117 +226,113 @@ export default function viteQiankun(opts: Options): PluginOption {
         nativeGlobal.__QIANKUN_WINDOW__["${opts.name}"] = nativeGlobal.proxy || nativeGlobal;
       })();
     </script>
-        `);
-
-          const moduleTags = $(
-            'body script[src][type=module], head script[src][crossorigin=""]',
+        `;
+          const scripts = findElements(html, "script");
+          const edits: HtmlEdit[] = [];
+          const moduleTags = scripts.filter(
+            (script) =>
+              script.attrs.src !== undefined &&
+              ((script.ancestorTagNames.includes("body") &&
+                script.attrs.type === "module") ||
+                (script.ancestorTagNames.includes("head") &&
+                  script.attrs.crossorigin === "")),
           );
-          if (moduleTags.length) {
-            if (opts.sandbox) {
-              // Run by qiankun like any other inline script, so `window` is
-              // the sandbox's proxy here.
-              const urlExpressions = moduleTags
-                .map((_, moduleTag) =>
-                  toScriptUrlExpression($(moduleTag).attr("src")!, publicPath),
-                )
-                .get();
-              const runnerOptions = `{ sandbox: window, entryUrl: ${urlExpressions.at(-1)}, devServerEndpoint: ${
-                config.command === "serve"
-                  ? JSON.stringify(`${config.base}${sandboxRunnerEndpoint}`)
-                  : "null"
-              } }`;
-              // Run by qiankun like any other inline script, so `window` is
-              // the sandbox's proxy here. It follows the script that sets up
-              // __QIANKUN_WINDOW__, which the entry URL is read from.
-              $("head > script").first().after(`
+          const urlExpressions = moduleTags.map((script) =>
+            toScriptUrlExpression(script.attrs.src!, publicPath),
+          );
+          const entryUrl = urlExpressions.at(-1);
+
+          if (entryUrl !== undefined && opts.sandbox) {
+            const runnerOptions = `{ sandbox: window, entryUrl: ${entryUrl}, devServerEndpoint: ${
+              config.command === "serve"
+                ? JSON.stringify(`${config.base}${sandboxRunnerEndpoint}`)
+                : "null"
+            } }`;
+            // Run by qiankun like any other inline script, so `window` is the
+            // sandbox's proxy here.
+            headPrefix += `
     <script>
       window.${sandboxRunnerKey} = (${createSandboxRunner.toString()})(${runnerOptions});
     </script>
-        `);
-              moduleTags.each((index, moduleTag) => {
-                const moduleTag$ = $(moduleTag);
-                if (index < moduleTags.length - 1) {
-                  loadInSandbox(
-                    moduleTag$,
-                    urlExpressions[index],
-                    sandboxRunner,
-                  );
-                  return;
-                }
-                moduleTag$.removeAttr("src").removeAttr("type");
-                exposeLifecycles(
-                  moduleTag$,
-                  loadInSandboxExpression(urlExpressions[index], sandboxRunner),
-                  opts.name,
-                );
-              });
-              return $.html();
-            }
-
-            moduleTags.each(
-              (_, moduleTag) =>
-                void moduleScriptToGeneralScript($(moduleTag), publicPath),
-            );
-            const script$ = moduleTags.last();
-            const entryImport = script$.html() ?? "";
-            // The React refresh preamble is loaded with a dynamic import in dev,
-            // so it is asynchronous unlike the module script it replaces, and
-            // @vitejs/plugin-react throws when a component is evaluated before it.
+        `;
+            moduleTags.forEach((script, index) => {
+              const load = loadInSandbox(urlExpressions[index], sandboxRunner);
+              edits.push(
+                replaceElement(
+                  script,
+                  withoutAttrs(script.attrs, "src", "type"),
+                  index < moduleTags.length - 1
+                    ? `${load};`
+                    : exposeLifecycles(load, opts.name),
+                ),
+              );
+            });
+          } else if (entryUrl !== undefined) {
+            // The React refresh preamble is loaded with a dynamic import in
+            // dev, so it is asynchronous unlike the module script it
+            // replaces, and @vitejs/plugin-react throws when a component is
+            // evaluated before it.
             const reactRefreshPreamble = `(Function("return this")().${reactRefreshPreamblesKey} || {})["${opts.name}"]`;
-            exposeLifecycles(
-              script$,
-              config.command === "serve"
-                ? `Promise.resolve(${reactRefreshPreamble}).then(function () { return ${entryImport}; })`
-                : entryImport,
-              opts.name,
+            const entryImport = `import(${entryUrl})`;
+            moduleTags.forEach((script, index) => {
+              edits.push(
+                replaceElement(
+                  script,
+                  withoutAttrs(script.attrs, "src", "type"),
+                  index < moduleTags.length - 1
+                    ? `import(${urlExpressions[index]})`
+                    : exposeLifecycles(
+                        config.command === "serve"
+                          ? `Promise.resolve(${reactRefreshPreamble}).then(function () { return ${entryImport}; })`
+                          : entryImport,
+                        opts.name,
+                      ),
+                ),
+              );
+            });
+          } else {
+            // @vitejs/plugin-legacy with renderModernChunks: false emits no
+            // module script, so the lifecycles are taken from the SystemJS
+            // entry instead.
+            const legacyEntry = scripts.find(
+              (script) =>
+                script.attrs.id === "vite-legacy-entry" &&
+                script.attrs["data-src"] !== undefined,
             );
-            return $.html();
+            if (!legacyEntry) return;
+            edits.push(
+              replaceElement(
+                legacyEntry,
+                legacyEntry.attrs,
+                exposeLifecycles(
+                  `System.import(${toScriptUrlExpression(
+                    legacyEntry.attrs["data-src"],
+                    publicPath,
+                  )})`,
+                  opts.name,
+                ),
+              ),
+            );
           }
 
-          // @vitejs/plugin-legacy with renderModernChunks: false emits no module
-          // script, so the lifecycles are taken from the SystemJS entry instead.
-          const legacyEntry$ = $("script#vite-legacy-entry[data-src]");
-          const legacyEntrySrc = legacyEntry$.attr("data-src");
-          if (!legacyEntrySrc) {
-            return;
-          }
-          exposeLifecycles(
-            legacyEntry$,
-            `System.import(${toScriptUrlExpression(
-              legacyEntrySrc,
-              publicPath,
-            )})`,
-            opts.name,
-          );
-          return $.html();
+          const headStart = headContentStart(html);
+          edits.push({ start: headStart, end: headStart, text: headPrefix });
+          return applyEdits(html, edits);
         },
       },
     },
   ];
 }
 
-function loadInSandbox(
-  script$: Cheerio<Element>,
-  urlExpression: string,
-  sandboxRunner: string,
-) {
-  script$
-    .removeAttr("src")
-    .removeAttr("type")
-    .html(`${loadInSandboxExpression(urlExpression, sandboxRunner)};`);
-  return script$;
-}
-
-function loadInSandboxExpression(urlExpression: string, sandboxRunner: string) {
+function loadInSandbox(urlExpression: string, sandboxRunner: string) {
   return `${sandboxRunner}.enqueue(function () { return ${sandboxRunner}.load(${urlExpression}); })`;
 }
 
 function installReactRefreshInSandbox(
-  script$: Cheerio<Element>,
   reactRefreshUrlExpression: string,
   sandboxRunner: string,
 ) {
-  script$.removeAttr("type").html(`
+  return `
       ${sandboxRunner}.enqueue(function () {
         return ${sandboxRunner}.load(${reactRefreshUrlExpression}).then(function (module) {
           module.default.injectIntoGlobalHook(window);
@@ -338,21 +341,7 @@ function installReactRefreshInSandbox(
           window.__vite_plugin_react_preamble_installed__ = true;
         });
       });
-  `);
-  return script$;
-}
-
-function moduleScriptToGeneralScript(
-  script$: Cheerio<Element>,
-  publicPath: string,
-) {
-  const scriptSrc = script$.attr("src");
-  if (!scriptSrc) return;
-  script$
-    .removeAttr("src")
-    .removeAttr("type")
-    .html(`import(${toScriptUrlExpression(scriptSrc, publicPath)})`);
-  return script$;
+  `;
 }
 
 function toScriptUrlExpression(scriptSrc: string, publicPath: string) {
@@ -369,12 +358,8 @@ function toScriptUrlExpression(scriptSrc: string, publicPath: string) {
   return `${prefix} + ${JSON.stringify(scriptSrc)}`;
 }
 
-function exposeLifecycles(
-  script$: Cheerio<Element>,
-  importExpression: string,
-  appName: string,
-) {
-  script$.html(`
+function exposeLifecycles(importExpression: string, appName: string) {
+  return `
       (function () {
         var lifecycleNames = ["bootstrap", "mount", "unmount", "update"];
         var resolveLifecycleHooks = {};
@@ -396,15 +381,11 @@ function exposeLifecycles(
           });
         });
       })();
-    `);
+    `;
 }
 
-function reactRefreshModuleScriptToGeneralScript(
-  script$: Cheerio<Element>,
-  reactRefreshImportPath: string,
-  appName: string,
-) {
-  script$.removeAttr("type").html(`
+function installReactRefresh(reactRefreshImportPath: string, appName: string) {
+  return `
       ((window) => {
         window.${reactRefreshPreamblesKey} = window.${reactRefreshPreamblesKey} || {};
         window.${reactRefreshPreamblesKey}["${appName}"] = import(${reactRefreshImportPath}).then(({ default: RefreshRuntime }) => {
@@ -414,8 +395,7 @@ function reactRefreshModuleScriptToGeneralScript(
           window.__vite_plugin_react_preamble_installed__ = true;
         });
       })(new Function("return this")());
-  `);
-  return script$;
+  `;
 }
 
 function isJavaScriptModule(filepath: string) {
