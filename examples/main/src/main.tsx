@@ -75,7 +75,18 @@ registerMicroApps(
 
 setDefaultMountApp("/react");
 
-start({ sandbox: import.meta.env.VITE_SANDBOX });
+// Lets the e2e tests load the sub apps with qiankun's style isolation modes,
+// e.g. /react?styleIsolation=strictStyleIsolation.
+const styleIsolation = new URLSearchParams(location.search).get(
+  "styleIsolation",
+);
+start({
+  sandbox:
+    styleIsolation === "strictStyleIsolation" ||
+    styleIsolation === "experimentalStyleIsolation"
+      ? { [styleIsolation]: true }
+      : import.meta.env.VITE_SANDBOX,
+});
 
 runAfterFirstMounted(() => {
   console.log(`[${name}] first app mounted`);

@@ -10,7 +10,7 @@ Object.defineProperty(window, "__SANDBOX_PROBE_DEFINE_PROPERTY__", {
   configurable: true,
 });
 
-export async function runSandboxProbe() {
+export async function runSandboxProbe(container: ParentNode) {
   const { readLazyChunkGlobal, isLazyChunkCssApplied } =
     await import("./sandbox-probe-lazy.ts");
   return {
@@ -20,6 +20,6 @@ export async function runSandboxProbe() {
     defineProperty: window.__SANDBOX_PROBE_DEFINE_PROPERTY__,
     dependency: readDependencyGlobal(),
     lazyChunk: readLazyChunkGlobal(),
-    lazyChunkCss: isLazyChunkCssApplied(),
+    lazyChunkCss: isLazyChunkCssApplied(container),
   };
 }
